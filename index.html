@@ -1,0 +1,2004 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YUTO / ユト</title>
+  <style>
+    :root {
+      --bg: #f4f3ef;
+      --ink: #171717;
+      --muted: #5a5a5a;
+      --surface: rgba(244, 243, 239, 0.92);
+      --card: rgba(255, 255, 255, 0.88);
+      --line: rgba(23, 23, 23, 0.16);
+      --danger: #d93829;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: background-color 0.45s ease;
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      cursor: grab;
+      z-index: 1;
+    }
+
+    #canvas-wrap:active {
+      cursor: grabbing;
+    }
+
+    /* 左上角標題（點選可回到主頁） */
+    .brand {
+      position: fixed;
+      top: 1.5rem;
+      left: 2rem;
+      font-weight: 700;
+      font-size: clamp(1.65rem, 2.5vw, 2.25rem);
+      letter-spacing: 0.03em;
+      line-height: 1.1;
+      color: var(--ink);
+      z-index: 40;
+      cursor: pointer;
+    }
+
+    /* 右上角播放資訊（連結「曲/詞」裡「聽」的連結，點擊跳轉至該首歌介紹／歌詞頁） */
+    .now-playing-wrap {
+      position: fixed;
+      top: 1.65rem;
+      right: 2rem;
+      max-width: min(56vw, 560px);
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 0.55rem;
+      z-index: 40;
+      font-size: 0.95rem;
+      color: var(--muted);
+      text-decoration: none;
+      cursor: pointer;
+      transition: color 0.2s ease, transform 0.2s ease;
+    }
+
+    .now-playing-wrap:hover {
+      color: var(--ink);
+    }
+
+    .now-playing-text {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      letter-spacing: 0.02em;
+    }
+
+    .play-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+      transition: background 0.2s ease, transform 0.2s ease;
+    }
+
+    .now-playing-wrap.is-playing .play-dot {
+      background: var(--danger);
+      transform: scale(1.25);
+    }
+
+    /* 背景音訊／YouTube 播放器容器 */
+    .media-bridge {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0.001;
+      pointer-events: none;
+      left: -9999px;
+      top: -9999px;
+    }
+
+    /* 首頁中央「バンド」與「きょく」 */
+    .mid-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: 66%;
+      transform: translateY(-50%);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: clamp(9rem, 25vw, 23rem);
+      z-index: 15;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    body.panel-open .mid-nav {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .nav-item {
+      pointer-events: auto;
+      cursor: pointer;
+      font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", ui-sans-serif, system-ui, sans-serif;
+      font-weight: 900;
+      font-size: clamp(2.6rem, 5.5vw, 4.8rem);
+      line-height: 1;
+      letter-spacing: 0.06em;
+      color: transparent;
+      -webkit-text-stroke: 2.1px var(--ink);
+      background: transparent;
+      border: none;
+      outline: none;
+      padding: 0.45rem 0.75rem;
+      will-change: transform;
+      transition: color 0.18s ease;
+    }
+
+    @media (hover: hover) {
+      .nav-item:hover {
+        color: var(--ink);
+      }
+    }
+
+    .nav-item:focus,
+    .nav-item:active {
+      outline: none;
+      background: transparent;
+    }
+
+    /* 內容檢視層 */
+    .content-layer {
+      position: fixed;
+      inset: 0;
+      background: var(--surface);
+      z-index: 30;
+      overflow-y: auto;
+      padding: 6.5rem 2rem 4rem;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(14px);
+      transition: opacity 0.25s ease, transform 0.25s ease, background-color 0.45s ease;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .content-layer.is-open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .content-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* 「バンド」「きょく」列表頁標題：置中、放大一倍、位置往下移 */
+    .centered-list-header {
+      text-align: center;
+      margin-top: 2.2rem;
+      margin-bottom: 2.6rem;
+    }
+
+    .centered-list-title {
+      font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+      font-weight: 900;
+      font-size: clamp(4rem, 8vw, 9.6rem);
+      line-height: 1.05;
+      letter-spacing: 0.06em;
+    }
+
+    /* 「バンド」團名框框：在標題下方單個垂直排列、大小約螢幕 1/3、全部置中 */
+    .band-stack {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.15rem;
+    }
+
+    .band-pill {
+      position: relative;
+      width: min(33.333vw, 460px);
+      min-width: 240px;
+      min-height: 4.4rem;
+      padding: 1rem 1.5rem;
+      border: 1.5px solid var(--ink);
+      background: var(--card);
+      color: var(--ink);
+      font-size: clamp(1.15rem, 2vw, 1.55rem);
+      font-weight: 700;
+      text-align: center;
+      cursor: pointer;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s ease, border-color 0.2s ease;
+    }
+
+    .band-pill-bg {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      transform: scale(1.05);
+      transition: opacity 0.28s ease, transform 0.35s ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .band-pill:hover .band-pill-bg {
+      opacity: 0.36;
+      transform: scale(1);
+    }
+
+    .band-pill-label {
+      position: relative;
+      z-index: 1;
+    }
+
+    /* 「きょく」列表 */
+    .songs-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 1rem;
+    }
+
+    .song-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      cursor: pointer;
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+
+    .song-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--ink);
+    }
+
+    .song-card-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .song-card-meta {
+      font-size: 0.86rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* 單一樂團頁：團名置中、向量 Logo、團照漸淡＋模糊提前消失 */
+    .band-detail-wrap {
+      position: relative;
+      padding-top: 1.5rem;
+    }
+
+    .band-hero-logo {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 110px;
+      margin-bottom: 1.8rem;
+    }
+
+    .band-info-panel {
+      position: relative;
+      z-index: 3;
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(6px);
+      border: 1px solid var(--line);
+      padding: 1.6rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+
+    .band-meta-row {
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+
+    .band-intro-text {
+      font-size: 0.96rem;
+      line-height: 1.75;
+      white-space: pre-line;
+      margin-top: 0.25rem;
+    }
+
+    .social-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem;
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+
+    .social-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    .social-icon {
+      width: 18px;
+      height: 18px;
+      object-fit: contain;
+      flex-shrink: 0;
+      display: inline-block;
+    }
+
+    .social-icon-placeholder {
+      width: 18px;
+      height: 18px;
+      border-radius: 3px;
+      border: 1px solid var(--line);
+      background: rgba(23, 23, 23, 0.06);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.65rem;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .social-sep {
+      color: var(--muted);
+    }
+
+    .band-photo-fade-wrap {
+      position: relative;
+      width: 100%;
+      height: 33.333vh;
+      min-height: 220px;
+      margin-top: 1.8rem;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .band-photo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      opacity: 0.55;
+      /* 預留下方空間，在圖片底部前就開始漸淡＋模糊消失 */
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 92%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 92%);
+      filter: blur(0px);
+    }
+
+    .band-photo-blur-overlay {
+      position: absolute;
+      inset: 0;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      -webkit-mask-image: linear-gradient(to bottom, transparent 35%, #000 95%);
+      mask-image: linear-gradient(to bottom, transparent 35%, #000 95%);
+    }
+
+    .band-photo-bg-blend {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to bottom, transparent 42%, var(--band-bg, var(--bg)) 96%);
+    }
+
+    /* 單曲介紹＋歌詞＋影片播放頁 */
+    .song-detail-box {
+      background: var(--card);
+      border: 1px solid var(--line);
+      padding: 1.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.25rem;
+    }
+
+    .song-detail-title {
+      font-size: clamp(1.6rem, 3.2vw, 2.2rem);
+      font-weight: 800;
+    }
+
+    .song-detail-meta {
+      font-size: 0.9rem;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .video-stage {
+      width: 100%;
+      max-width: 680px;
+      aspect-ratio: 16 / 9;
+      background: #111;
+      border: 1px solid var(--line);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .video-stage iframe,
+    .video-stage video {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+    }
+
+    .video-toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-top: 0.6rem;
+    }
+
+    .action-btn {
+      background: var(--ink);
+      color: #fff;
+      border: 1px solid var(--ink);
+      padding: 0.45rem 0.95rem;
+      font: inherit;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    .lyrics-content {
+      white-space: pre-line;
+      line-height: 1.9;
+      font-size: 1rem;
+      color: var(--ink);
+      border-top: 1px solid var(--line);
+      padding-top: 1.2rem;
+    }
+
+    .empty-hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.95rem;
+      padding: 2rem 0;
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div id="brand-logo" class="brand" title="回到主頁">YUTO / ユト</div>
+
+  <a id="now-playing-box" class="now-playing-wrap" href="#/song/0" title="前往這首歌的介紹與歌詞頁面">
+    <span class="play-dot"></span>
+    <span id="now-playing-text" class="now-playing-text">再生中 — （曲名 by バンド）</span>
+  </a>
+
+  <!-- 背景唱片機播放「聽」連結的隱藏播放器 -->
+  <div id="media-bridge" class="media-bridge" aria-hidden="true">
+    <audio id="bg-audio" preload="none"></audio>
+    <div id="bg-yt-slot"></div>
+  </div>
+
+  <nav id="mid-nav" class="mid-nav" aria-label="主選單">
+    <button id="nav-band" type="button" class="nav-item" data-view="bands">バンド</button>
+    <button id="nav-song" type="button" class="nav-item" data-view="songs">きょく</button>
+  </nav>
+
+  <section id="content-layer" class="content-layer" aria-live="polite">
+    <div id="content-inner" class="content-inner"></div>
+  </section>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    const container = document.getElementById("canvas-wrap");
+    const brandEl = document.getElementById("brand-logo");
+    const midNavEl = document.getElementById("mid-nav");
+    const nowPlayingBox = document.getElementById("now-playing-box");
+    const nowPlayingText = document.getElementById("now-playing-text");
+    const bgAudio = document.getElementById("bg-audio");
+    const bgYtSlot = document.getElementById("bg-yt-slot");
+    const navBandEl = document.getElementById("nav-band");
+    const navSongEl = document.getElementById("nav-song");
+    const contentLayer = document.getElementById("content-layer");
+    const contentInner = document.getElementById("content-inner");
+
+    // =========================================================
+    // 資料狀態（支援動態欄位標題、樂團、曲/詞、成員、圖標）
+    // =========================================================
+    let bandsData = [];
+    let bandsHeaders = [];
+    let songsData = [];
+    let songsHeaders = [];
+    let membersData = [];
+    let membersHeaders = [];
+    let iconsMap = new Map(); // 軟體名稱 -> logo2 路徑
+
+    let currentTrackIdx = 0;
+    let isPlaying = false;
+    let isSongVideoPlaying = false;
+    let vectorLogoCache = new Map(); // 樂團名 -> SVG 字串
+    let bandColorCache = new Map();  // 團照路徑 -> { rgb, hex }
+
+    function parseCSVWithHeaders(text) {
+      const rows = [];
+      let row = [];
+      let val = "";
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            val += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            val += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ",") {
+            row.push(val.trim());
+            val = "";
+          } else if (ch === "\n" || (ch === "\r" && next === "\n")) {
+            if (ch === "\r") i++;
+            row.push(val.trim());
+            if (row.some((cell) => cell !== "")) rows.push(row);
+            row = [];
+            val = "";
+          } else {
+            val += ch;
+          }
+        }
+      }
+      if (val !== "" || row.length > 0) {
+        row.push(val.trim());
+        if (row.some((cell) => cell !== "")) rows.push(row);
+      }
+      if (rows.length < 2) return { headers: [], rows: [] };
+      const headers = rows[0].map((h) => h.replace(/^\uFEFF/, "").trim());
+      const records = rows.slice(1).map((r) => {
+        const obj = {};
+        headers.forEach((h, idx) => {
+          obj[h] = (r[idx] || "").trim();
+        });
+        return obj;
+      });
+      return { headers, rows: records };
+    }
+
+    function resolveAssetPath(raw) {
+      if (!raw) return "";
+      const cleaned = raw.trim();
+      if (/^https?:\/\//i.test(cleaned)) return cleaned;
+      try {
+        const decoded = decodeURIComponent(cleaned);
+        return encodeURI(decoded);
+      } catch (_) {
+        return encodeURI(cleaned);
+      }
+    }
+
+    async function fetchFirstAvailableCSV(candidates) {
+      for (const path of candidates) {
+        try {
+          const encoded = resolveAssetPath(path);
+          const res = await fetch(`${encoded}?t=${Date.now()}`, { cache: "no-store" });
+          if (res.ok) {
+            const text = await res.text();
+            const parsed = parseCSVWithHeaders(text);
+            if (parsed.rows.length > 0) {
+              return parsed;
+            }
+          }
+        } catch (_) {}
+      }
+      return null;
+    }
+
+    // 動態欄位取得器（隨表格標題改名自動對應）
+    function getBandNameHeader() {
+      return bandsHeaders.find((h) => h.includes("樂團") || h.includes("バンド")) || bandsHeaders[0] || "樂團";
+    }
+    function getBandLogoHeader() {
+      return bandsHeaders.find((h) => h.toLowerCase().includes("logo") || h.includes("檔案和媒體") || h.includes("媒體")) || "Logo";
+    }
+    function getBandPhotoHeader() {
+      return bandsHeaders.find((h) => h.includes("團照")) || "團照";
+    }
+    function getFormedHeader() {
+      return bandsHeaders.find((h) => h.includes("成團")) || "成團日期";
+    }
+    function getActiveHeader() {
+      return bandsHeaders.find((h) => h.includes("活動時間") && !h.includes("2")) || "活動時間";
+    }
+    function getActive2Header() {
+      return bandsHeaders.find((h) => h.includes("活動時間 2") || h.includes("活動時間2")) || "活動時間 2";
+    }
+    function getIntroHeader() {
+      return bandsHeaders.find((h) => h.includes("介紹")) || "介紹";
+    }
+
+    function getSongTitleHeader() {
+      return songsHeaders.find((h) => h.includes("曲名") || h.includes("歌名")) || songsHeaders[0] || "曲名";
+    }
+    function getSongBandHeader() {
+      return songsHeaders.find((h) => h.includes("團") || h.includes("バンド") || h.includes("樂團")) || "團";
+    }
+    function getListenHeader() {
+      return songsHeaders.find((h) => h.includes("聽") || h.toLowerCase().includes("listen")) || "聽";
+    }
+    function getLyricsHeader() {
+      return songsHeaders.find((h) => h.includes("歌詞")) || "歌詞";
+    }
+    function getCoverHeader() {
+      return songsHeaders.find((h) => h.includes("專封") || h.includes("封面")) || "專封";
+    }
+
+    function extractYouTubeId(url) {
+      if (!url) return "";
+      const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{6,})/);
+      return match ? match[1] : "";
+    }
+
+    // =========================================================
+    // 背景播放與單曲影片連動規則：
+    // - 影片播放時：背景歌曲立刻停止
+    // - 影片暫停時：背景自動換新歌並從頭播放
+    // =========================================================
+    let ytMessageListenerBound = false;
+    function bindYouTubeStateListener() {
+      if (ytMessageListenerBound) return;
+      ytMessageListenerBound = true;
+      window.addEventListener("message", (event) => {
+        if (!event.data || typeof event.data !== "string") return;
+        try {
+          const data = JSON.parse(event.data);
+          if (data.event === "infoDelivery" && data.info && typeof data.info.playerState === "number") {
+            // 1 = playing, 2 = paused, 0 = ended
+            if (data.info.playerState === 1) {
+              onSongVideoStarted();
+            } else if (data.info.playerState === 2 || data.info.playerState === 0) {
+              onSongVideoPaused();
+            }
+          }
+        } catch (_) {}
+      });
+    }
+    bindYouTubeStateListener();
+
+    function stopBackgroundMusic() {
+      isPlaying = false;
+      targetArmAngle = 0;
+      nowPlayingBox.classList.remove("is-playing");
+      bgAudio.pause();
+      bgYtSlot.innerHTML = "";
+    }
+
+    function startBackgroundMusic(restartFromZero = false) {
+      if (isSongVideoPlaying) return;
+      if (songsData.length === 0) return;
+
+      isPlaying = true;
+      targetArmAngle = 0.28;
+      nowPlayingBox.classList.add("is-playing");
+
+      const item = songsData[currentTrackIdx] || songsData[0];
+      const listenUrl = (item[getListenHeader()] || "").trim();
+      applySongCoverTexture(item[getCoverHeader()] || "");
+
+      if (!listenUrl) return;
+      const ytId = extractYouTubeId(listenUrl);
+      if (ytId) {
+        bgAudio.pause();
+        bgYtSlot.innerHTML = `<iframe id="bg-yt-iframe" src="https://www.youtube.com/embed/${ytId}?autoplay=1&enablejsapi=1" allow="autoplay; encrypted-media"></iframe>`;
+        const iframe = document.getElementById("bg-yt-iframe");
+        if (iframe) {
+          iframe.addEventListener("load", () => {
+            iframe.contentWindow?.postMessage(JSON.stringify({ event: "listening" }), "*");
+          });
+        }
+      } else {
+        bgYtSlot.innerHTML = "";
+        if (bgAudio.src !== listenUrl) {
+          bgAudio.src = listenUrl;
+        }
+        if (restartFromZero) {
+          bgAudio.currentTime = 0;
+        }
+        bgAudio.play().catch(() => {});
+      }
+    }
+
+    function onSongVideoStarted() {
+      isSongVideoPlaying = true;
+      stopBackgroundMusic();
+    }
+
+    function onSongVideoPaused() {
+      if (!isSongVideoPlaying) return;
+      isSongVideoPlaying = false;
+      if (songsData.length > 0) {
+        currentTrackIdx = (currentTrackIdx + 1) % songsData.length;
+        updateNowPlayingUI();
+        startBackgroundMusic(true);
+      }
+    }
+
+    window.onSongVideoStarted = onSongVideoStarted;
+    window.onSongVideoPaused = onSongVideoPaused;
+
+    function updateNowPlayingUI() {
+      if (songsData.length > 0) {
+        const item = songsData[currentTrackIdx] || songsData[0];
+        const songName = item[getSongTitleHeader()] || getSongTitleHeader();
+        const bandName = item[getSongBandHeader()] || getSongBandHeader();
+        nowPlayingText.textContent = `再生中 — ${songName} by ${bandName}`;
+        nowPlayingBox.href = `#/song/${currentTrackIdx}`;
+        applySongCoverTexture(item[getCoverHeader()] || "");
+      } else {
+        nowPlayingText.textContent = "再生中 — （曲名 by バンド）";
+        nowPlayingBox.href = "#/songs";
+      }
+    }
+
+    async function loadAllData() {
+      const bandRes = await fetchFirstAvailableCSV([
+        "./bands.csv",
+        "./ユト — 樂團 4295b2ab2b19808f901ac4cc336527b1_all.csv",
+        "./コト/無標題 42a5b2ab2b1980a8afc9d0d191ea9e19.csv"
+      ]);
+      if (bandRes) {
+        bandsData = bandRes.rows;
+        bandsHeaders = bandRes.headers;
+      }
+
+      const songRes = await fetchFirstAvailableCSV([
+        "./songs.csv",
+        "./ユト — 曲 詞 42a5b2ab2b198036b98fd7ce652dc792_all.csv",
+        "./コト/無標題 42a5b2ab2b19806b87eec018d6cdd2cb.csv"
+      ]);
+      if (songRes) {
+        songsData = songRes.rows;
+        songsHeaders = songRes.headers;
+        currentTrackIdx = 0;
+      }
+
+      const memberRes = await fetchFirstAvailableCSV([
+        "./members.csv"
+      ]);
+      if (memberRes) {
+        membersData = memberRes.rows;
+        membersHeaders = memberRes.headers;
+      }
+
+      const iconRes = await fetchFirstAvailableCSV([
+        "./icons.csv"
+      ]);
+      if (iconRes) {
+        const nameCol = iconRes.headers.find((h) => h.includes("名稱") || h.includes("軟體")) || iconRes.headers[0];
+        const logoCol = iconRes.headers.find((h) => h.toLowerCase().includes("logo2") || h.includes("圖檔")) || iconRes.headers[1];
+        iconsMap.clear();
+        iconRes.rows.forEach((r) => {
+          if (r[nameCol]) {
+            iconsMap.set(r[nameCol].trim().toLowerCase(), r[logoCol] || "");
+          }
+        });
+      }
+
+      updateNowPlayingUI();
+      handleHashRoute(true);
+    }
+
+    // =========================================================
+    // Logo 轉向量 SVG（各團字體大小比例統一）與團照主色調擷取
+    // =========================================================
+    function generateVectorLogoSVG(bandName, rawLogoPath) {
+      const cacheKey = `${bandName}::${rawLogoPath}`;
+      if (vectorLogoCache.has(cacheKey)) {
+        return Promise.resolve(vectorLogoCache.get(cacheKey));
+      }
+
+      return new Promise((resolve) => {
+        const safeText = escapeHTML(bandName);
+        const fallbackSVG = `<svg viewBox="0 0 600 120" width="360" height="72" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${safeText}"><text x="50%" y="62%" dominant-baseline="middle" text-anchor="middle" font-family="'Noto Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif" font-size="54" font-weight="900" fill="#171717">${safeText}</text></svg>`;
+
+        if (!rawLogoPath) {
+          vectorLogoCache.set(cacheKey, fallbackSVG);
+          resolve(fallbackSVG);
+          return;
+        }
+
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          try {
+            const off = document.createElement("canvas");
+            off.width = Math.min(img.naturalWidth || 400, 480);
+            off.height = Math.min(img.naturalHeight || 160, 200);
+            const ctx = off.getContext("2d");
+            ctx.drawImage(img, 0, 0, off.width, off.height);
+            const { data, width, height } = ctx.getImageData(0, 0, off.width, off.height);
+
+            // 將非背景亮色像素轉為向量矩形像素／輪廓路徑，確保同一比例框內顯示
+            let rects = "";
+            const step = 3;
+            for (let y = 0; y < height; y += step) {
+              for (let x = 0; x < width; x += step) {
+                const idx = (y * width + x) * 4;
+                const a = data[idx + 3];
+                const lum = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
+                if (a > 80 && lum < 235) {
+                  rects += `<rect x="${x}" y="${y}" width="${step}" height="${step}" fill="#171717"/>`;
+                }
+              }
+            }
+
+            if (!rects) {
+              vectorLogoCache.set(cacheKey, fallbackSVG);
+              resolve(fallbackSVG);
+              return;
+            }
+
+            // 統一以固定高度 76px 呈現，讓各團 Logo 視覺大小比例一致
+            const svg = `<svg viewBox="0 0 ${width} ${height}" height="76" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${safeText}">${rects}</svg>`;
+            vectorLogoCache.set(cacheKey, svg);
+            resolve(svg);
+          } catch (_) {
+            vectorLogoCache.set(cacheKey, fallbackSVG);
+            resolve(fallbackSVG);
+          }
+        };
+        img.onerror = () => {
+          vectorLogoCache.set(cacheKey, fallbackSVG);
+          resolve(fallbackSVG);
+        };
+        img.src = resolveAssetPath(rawLogoPath);
+      });
+    }
+
+    function extractDominantColor(rawPhotoPath) {
+      if (!rawPhotoPath) {
+        return Promise.resolve({ rgb: "244, 243, 239", hex: "#f4f3ef" });
+      }
+      if (bandColorCache.has(rawPhotoPath)) {
+        return Promise.resolve(bandColorCache.get(rawPhotoPath));
+      }
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          try {
+            const c = document.createElement("canvas");
+            c.width = 48;
+            c.height = 48;
+            const ctx = c.getContext("2d");
+            ctx.drawImage(img, 0, 0, 48, 48);
+            const d = ctx.getImageData(0, 0, 48, 48).data;
+            let rSum = 0, gSum = 0, bSum = 0, count = 0;
+            for (let i = 0; i < d.length; i += 4) {
+              if (d[i + 3] < 60) continue;
+              rSum += d[i];
+              gSum += d[i + 1];
+              bSum += d[i + 2];
+              count++;
+            }
+            if (count === 0) {
+              resolve({ rgb: "244, 243, 239", hex: "#f4f3ef" });
+              return;
+            }
+            // 略微提亮混入暖白，避免底色過暗影響文字可讀性同時保留主色調
+            const r = Math.min(255, Math.round(rSum / count * 0.72 + 244 * 0.28));
+            const g = Math.min(255, Math.round(gSum / count * 0.72 + 243 * 0.28));
+            const b = Math.min(255, Math.round(bSum / count * 0.72 + 239 * 0.28));
+            const hex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+            const result = { rgb: `${r}, ${g}, ${b}`, hex };
+            bandColorCache.set(rawPhotoPath, result);
+            resolve(result);
+          } catch (_) {
+            resolve({ rgb: "244, 243, 239", hex: "#f4f3ef" });
+          }
+        };
+        img.onerror = () => resolve({ rgb: "244, 243, 239", hex: "#f4f3ef" });
+        img.src = resolveAssetPath(rawPhotoPath);
+      });
+    }
+
+    function renderIconTag(platformName) {
+      const key = (platformName || "").trim().toLowerCase();
+      let iconPath = iconsMap.get(key) || "";
+      if (!iconPath) {
+        if (key.includes("推特") || key === "x" || key.includes("twitter")) {
+          iconPath = iconsMap.get("推特") || iconsMap.get("x") || iconsMap.get("twitter") || "";
+        } else if (key.includes("哀居") || key.includes("ig") || key.includes("instagram")) {
+          iconPath = iconsMap.get("哀居") || iconsMap.get("ig") || iconsMap.get("instagram") || "";
+        } else if (key.includes("官網") || key.includes("網站") || key.includes("web")) {
+          iconPath = iconsMap.get("官網") || iconsMap.get("官方網站") || "";
+        }
+      }
+      if (iconPath) {
+        return `<img class="social-icon" src="${resolveAssetPath(iconPath)}" alt="${escapeHTML(platformName)}" />`;
+      }
+      return `<span class="social-icon-placeholder" aria-hidden="true">${escapeHTML((platformName || "・").slice(0, 1))}</span>`;
+    }
+
+    // =========================================================
+    // 頁面渲染：バンド列表 / 單一樂團頁 / きょく列表 / 單曲介紹與歌詞頁
+    // =========================================================
+    function escapeHTML(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function resetThemeColor() {
+      document.body.style.backgroundColor = "";
+      contentLayer.style.backgroundColor = "";
+      contentLayer.style.removeProperty("--band-bg");
+    }
+
+    function renderBandsListView() {
+      resetThemeColor();
+      const bandNameCol = getBandNameHeader();
+      const photoCol = getBandPhotoHeader();
+
+      const cardsHTML = bandsData.map((b, idx) => {
+        const name = b[bandNameCol] || "";
+        const photoUrl = b[photoCol] ? resolveAssetPath(b[photoCol]) : "";
+        return `
+          <button type="button" class="band-pill" data-open-band="${idx}">
+            <span class="band-pill-bg" style="${photoUrl ? `background-image:url('${photoUrl}')` : ""}"></span>
+            <span class="band-pill-label">${escapeHTML(name)}</span>
+          </button>
+        `;
+      }).join("");
+
+      contentInner.innerHTML = `
+        <div class="centered-list-header">
+          <h1 class="centered-list-title">${escapeHTML(bandNameCol === "樂團" ? "バンド" : bandNameCol)}</h1>
+        </div>
+        <div class="band-stack">
+          ${cardsHTML || '<p class="empty-hint">暫無樂團資料</p>'}
+        </div>
+      `;
+    }
+
+    async function renderSingleBandView(bandIndex) {
+      const band = bandsData[bandIndex] || bandsData[0];
+      if (!band) {
+        renderBandsListView();
+        return;
+      }
+
+      const bandNameCol = getBandNameHeader();
+      const logoCol = getBandLogoHeader();
+      const photoCol = getBandPhotoHeader();
+      const formedCol = getFormedHeader();
+      const activeCol = getActiveHeader();
+      const active2Col = getActive2Header();
+      const introCol = getIntroHeader();
+
+      const bandName = band[bandNameCol] || "";
+      const photoPath = band[photoCol] || "";
+      const colorInfo = await extractDominantColor(photoPath);
+      document.body.style.backgroundColor = colorInfo.hex;
+      contentLayer.style.backgroundColor = `rgba(${colorInfo.rgb}, 0.88)`;
+      contentLayer.style.setProperty("--band-bg", colorInfo.hex);
+
+      const vectorLogoSVG = await generateVectorLogoSVG(bandName, band[logoCol] || "");
+
+      const formedVal = band[formedCol] || "暫缺";
+      const activeVal = [band[activeCol], band[active2Col]].filter(Boolean).join(" / ") || "暫缺";
+      const introVal = band[introCol] || "";
+
+      // 官方連結列（官網 / 官推 / 官哀居，無則寫暫缺但保留圖標）
+      const officialCols = bandsHeaders.filter((h) => h.includes("官") || h.includes("網") || h.includes("推") || h.includes("哀居") || h.includes("IG"));
+      const officialItems = (officialCols.length > 0 ? officialCols : ["官推"]).map((col) => {
+        const val = (band[col] || "").trim();
+        const label = `${escapeHTML(bandName)}的${escapeHTML(col)}`;
+        const isUrl = /^https?:\/\//i.test(val);
+        const content = isUrl
+          ? `<a href="${escapeHTML(val)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+          : `<span>${label}：${escapeHTML(val || "暫缺")}</span>`;
+        return `<span class="social-item">${renderIconTag(col)}${content}</span>`;
+      }).join('<span class="social-sep">|</span>');
+
+      // 成員連結區（依該樂團成員人數逐行排列）
+      const mNameCol = membersHeaders.find((h) => h.includes("名稱") || h.includes("名字")) || "名稱";
+      const mBandCol = membersHeaders.find((h) => h.includes("樂團") || h.includes("團")) || "樂團";
+      const mSocialCols = membersHeaders.filter((h) => h !== mNameCol && h !== mBandCol);
+      const bandMembers = membersData.filter((m) => (m[mBandCol] || "").trim() === bandName.trim());
+
+      const membersHTML = bandMembers.map((m) => {
+        const memberName = m[mNameCol] || "";
+        const colsToShow = mSocialCols.length > 0 ? mSocialCols : ["推特", "IG"];
+        const rowItems = colsToShow.map((sc) => {
+          const val = (m[sc] || "").trim();
+          const label = `${escapeHTML(memberName)}的${escapeHTML(sc)}`;
+          const isUrl = /^https?:\/\//i.test(val);
+          const part = isUrl
+            ? `<a href="${escapeHTML(val)}" target="_blank" rel="noopener noreferrer">${label}</a>`
+            : `<span>${label}：${escapeHTML(val || "暫缺")}</span>`;
+          return `<span class="social-item">${renderIconTag(sc)}${part}</span>`;
+        }).join('<span class="social-sep">|</span>');
+        return `<div class="social-line">${rowItems}</div>`;
+      }).join("");
+
+      const photoSectionHTML = photoPath
+        ? `<div class="band-photo-fade-wrap">
+             <img class="band-photo-img" src="${resolveAssetPath(photoPath)}" alt="${escapeHTML(bandName)}團照" />
+             <div class="band-photo-blur-overlay"></div>
+             <div class="band-photo-bg-blend"></div>
+           </div>`
+        : `<div class="band-photo-fade-wrap" style="background:linear-gradient(to bottom, transparent, ${colorInfo.hex});"></div>`;
+
+      contentInner.innerHTML = `
+        <div class="band-detail-wrap">
+          <div class="band-hero-logo">${vectorLogoSVG}</div>
+          <div class="band-info-panel">
+            <div class="band-meta-row">
+              <strong>${escapeHTML(formedCol)}：</strong>${escapeHTML(formedVal)}
+            </div>
+            <div class="band-meta-row">
+              <strong>${escapeHTML(activeCol)}：</strong>${escapeHTML(activeVal)}
+            </div>
+            ${introVal ? `<div class="band-intro-text">${escapeHTML(introVal)}</div>` : ""}
+            <div class="social-line">${officialItems}</div>
+            ${membersHTML}
+          </div>
+          ${photoSectionHTML}
+        </div>
+      `;
+    }
+
+    function renderSongsListView() {
+      resetThemeColor();
+      const titleCol = getSongTitleHeader();
+      const bandCol = getSongBandHeader();
+
+      const cardsHTML = songsData.map((s, idx) => {
+        const songTitle = s[titleCol] || "";
+        const bandName = s[bandCol] || "";
+        return `
+          <article class="song-card" data-open-song="${idx}">
+            <div class="song-card-title">${escapeHTML(songTitle)}</div>
+            <div class="song-card-meta">${escapeHTML(bandName)}</div>
+          </article>
+        `;
+      }).join("");
+
+      contentInner.innerHTML = `
+        <div class="centered-list-header">
+          <h1 class="centered-list-title">きょく</h1>
+        </div>
+        <div class="songs-grid">
+          ${cardsHTML || '<p class="empty-hint">暫無曲目資料</p>'}
+        </div>
+      `;
+    }
+
+    function renderSongDetailView(index) {
+      resetThemeColor();
+      const song = songsData[index] || songsData[0];
+      if (!song) {
+        renderSongsListView();
+        return;
+      }
+
+      currentTrackIdx = index;
+      updateNowPlayingUI();
+
+      const titleCol = getSongTitleHeader();
+      const bandCol = getSongBandHeader();
+      const listenCol = getListenHeader();
+      const lyricsCol = getLyricsHeader();
+
+      const songTitle = song[titleCol] || "";
+      const bandName = song[bandCol] || "";
+      const listenUrl = (song[listenCol] || "").trim();
+      const lyricsText = song[lyricsCol] || "";
+
+      const metaParts = songsHeaders
+        .filter((h) => h !== titleCol && h !== listenCol && h !== lyricsCol && h !== getCoverHeader())
+        .map((h) => (song[h] ? `${h}：${song[h]}` : ""))
+        .filter(Boolean);
+
+      const ytId = extractYouTubeId(listenUrl);
+      let playerHTML = "";
+      if (ytId) {
+        playerHTML = `
+          <div class="video-stage">
+            <iframe id="detail-yt-player" src="https://www.youtube.com/embed/${ytId}?enablejsapi=1" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+          </div>
+          <div class="video-toggle-row">
+            <button type="button" class="action-btn" id="btn-video-play">播放影片</button>
+            <button type="button" class="action-btn" id="btn-video-pause">暫停影片（背景換新歌播放）</button>
+          </div>
+        `;
+      } else if (listenUrl) {
+        playerHTML = `
+          <div class="video-stage">
+            <video id="detail-video-player" src="${escapeHTML(listenUrl)}" controls></video>
+          </div>
+        `;
+      }
+
+      contentInner.innerHTML = `
+        <article class="song-detail-box">
+          <div>
+            <h1 class="song-detail-title">${escapeHTML(songTitle)}</h1>
+            <p class="song-detail-meta">${escapeHTML(metaParts.join(" · "))}</p>
+          </div>
+          ${playerHTML}
+          ${lyricsText ? `<div class="lyrics-content">${escapeHTML(lyricsText)}</div>` : ""}
+        </article>
+      `;
+
+      const ytIframe = document.getElementById("detail-yt-player");
+      if (ytIframe) {
+        ytIframe.addEventListener("load", () => {
+          ytIframe.contentWindow?.postMessage(JSON.stringify({ event: "listening" }), "*");
+        });
+        document.getElementById("btn-video-play")?.addEventListener("click", () => {
+          onSongVideoStarted();
+          ytIframe.contentWindow?.postMessage(JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*");
+        });
+        document.getElementById("btn-video-pause")?.addEventListener("click", () => {
+          ytIframe.contentWindow?.postMessage(JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*");
+          onSongVideoPaused();
+        });
+      }
+
+      const videoEl = document.getElementById("detail-video-player");
+      if (videoEl) {
+        videoEl.addEventListener("play", () => onSongVideoStarted());
+        videoEl.addEventListener("pause", () => onSongVideoPaused());
+        videoEl.addEventListener("ended", () => onSongVideoPaused());
+      }
+    }
+
+    function openContentLayer() {
+      contentLayer.classList.add("is-open");
+      document.body.classList.add("panel-open");
+    }
+
+    function closeContentLayer() {
+      resetThemeColor();
+      contentLayer.classList.remove("is-open");
+      document.body.classList.remove("panel-open");
+      if (window.location.hash && window.location.hash !== "#/") {
+        history.replaceState(null, "", "#/");
+      }
+    }
+
+    contentInner.addEventListener("click", (e) => {
+      const bandBtn = e.target.closest("[data-open-band]");
+      if (bandBtn) {
+        const idx = Number(bandBtn.dataset.openBand) || 0;
+        window.location.hash = `#/band/${idx}`;
+        return;
+      }
+      const songCard = e.target.closest("[data-open-song]");
+      if (songCard) {
+        const idx = Number(songCard.dataset.openSong) || 0;
+        window.location.hash = `#/song/${idx}`;
+      }
+    });
+
+    function handleHashRoute(initial = false) {
+      const hash = window.location.hash || "#/";
+      if (hash === "#/bands") {
+        renderBandsListView();
+        openContentLayer();
+      } else if (hash.startsWith("#/band/")) {
+        const raw = decodeURIComponent(hash.replace("#/band/", ""));
+        const bandNameCol = getBandNameHeader();
+        let idx = Number(raw);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= bandsData.length) {
+          idx = bandsData.findIndex((b) => (b[bandNameCol] || "") === raw);
+          if (idx < 0) idx = 0;
+        }
+        renderSingleBandView(idx);
+        openContentLayer();
+      } else if (hash === "#/songs") {
+        renderSongsListView();
+        openContentLayer();
+      } else if (hash.startsWith("#/song/")) {
+        const raw = decodeURIComponent(hash.replace("#/song/", ""));
+        const songTitleCol = getSongTitleHeader();
+        let idx = Number(raw);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= songsData.length) {
+          idx = songsData.findIndex((s) => (s[songTitleCol] || "") === raw);
+          if (idx < 0) idx = 0;
+        }
+        renderSongDetailView(idx);
+        openContentLayer();
+      } else if (!initial) {
+        closeContentLayer();
+      }
+    }
+
+    window.addEventListener("hashchange", () => handleHashRoute(false));
+    brandEl.addEventListener("click", () => closeContentLayer());
+
+    nowPlayingBox.addEventListener("click", (e) => {
+      e.preventDefault();
+      window.location.hash = `#/song/${currentTrackIdx}`;
+    });
+
+    // =========================================================
+    // 依點擊位置比例決定反向彈出距離與方向的按鍵特效
+    // =========================================================
+    class DirectionalPopButton {
+      constructor(el, viewName) {
+        this.el = el;
+        this.viewName = viewName;
+        this.x = 0;
+        this.y = 0;
+        this.rot = 0;
+
+        this.popX = 0;
+        this.popY = 0;
+        this.popRot = 0;
+        this.holdTimer = 0;
+
+        this.bindEvents();
+      }
+
+      bindEvents() {
+        this.el.addEventListener("pointerdown", (e) => {
+          const rect = this.el.getBoundingClientRect();
+          const cx = rect.left + rect.width * 0.5;
+          const cy = rect.top + rect.height * 0.5;
+          const halfW = Math.max(rect.width * 0.5, 1);
+          const halfH = Math.max(rect.height * 0.5, 1);
+
+          const ratioX = THREE.MathUtils.clamp((e.clientX - cx) / halfW, -1, 1);
+          const ratioY = THREE.MathUtils.clamp((e.clientY - cy) / halfH, -1, 1);
+
+          const maxShiftX = 36;
+          const maxShiftY = 34;
+
+          this.popX = -ratioX * maxShiftX;
+          this.popY = -ratioY * maxShiftY;
+          this.popRot = -ratioX * ratioY * 6;
+
+          this.x = this.popX;
+          this.y = this.popY;
+          this.rot = this.popRot;
+          this.holdTimer = 0.09;
+        });
+
+        this.el.addEventListener("click", () => {
+          const targetHash = this.viewName === "bands" ? "#/bands" : "#/songs";
+          setTimeout(() => {
+            window.location.hash = targetHash;
+          }, 110);
+        });
+      }
+
+      update(dt) {
+        if (this.holdTimer > 0) {
+          this.holdTimer -= dt;
+          this.x = this.popX;
+          this.y = this.popY;
+          this.rot = this.popRot;
+        } else {
+          const returnSpeed = 11;
+          this.x = THREE.MathUtils.lerp(this.x, 0, Math.min(1, dt * returnSpeed));
+          this.y = THREE.MathUtils.lerp(this.y, 0, Math.min(1, dt * returnSpeed));
+          this.rot = THREE.MathUtils.lerp(this.rot, 0, Math.min(1, dt * returnSpeed));
+        }
+
+        this.el.style.transform = `translate3d(${this.x.toFixed(2)}px, ${this.y.toFixed(2)}px, 0) rotate(${this.rot.toFixed(2)}deg)`;
+      }
+    }
+
+    const popButtons = [
+      new DirectionalPopButton(navBandEl, "bands"),
+      new DirectionalPopButton(navSongEl, "songs")
+    ];
+
+    // =========================================================
+    // Three.js 3D Yuto 唱片機場景
+    // =========================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf4f3ef);
+
+    const camera = new THREE.PerspectiveCamera(
+      34,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      100
+    );
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      powerPreference: "high-performance"
+    });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    container.appendChild(renderer.domElement);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0xf7f6f2);
+    const panel1 = new THREE.Mesh(
+      new THREE.PlaneGeometry(12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+    );
+    panel1.position.set(6, 8, 6);
+    panel1.lookAt(0, 0, 0);
+    envScene.add(panel1);
+    const panel2 = new THREE.Mesh(
+      new THREE.PlaneGeometry(10, 10),
+      new THREE.MeshBasicMaterial({ color: 0xe3f2f7, side: THREE.DoubleSide })
+    );
+    panel2.position.set(-7, 5, -5);
+    panel2.lookAt(0, 0, 0);
+    envScene.add(panel2);
+    scene.environment = pmremGenerator.fromScene(envScene).texture;
+    scene.environmentIntensity = 0.45;
+
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xd9d6ce, 1.15);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.65);
+    keyLight.position.set(4.5, 9.0, 7.0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 26;
+    const shadowExtent = 4.8;
+    keyLight.shadow.camera.left = -shadowExtent;
+    keyLight.shadow.camera.right = shadowExtent;
+    keyLight.shadow.camera.top = shadowExtent;
+    keyLight.shadow.camera.bottom = -shadowExtent;
+    keyLight.shadow.bias = -0.0004;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xd9eff6, 0.5);
+    rimLight.position.set(-5, 3.5, -4);
+    scene.add(rimLight);
+
+    const pastelBlueMat = new THREE.MeshStandardMaterial({
+      color: 0x97cddb,
+      roughness: 0.7,
+      metalness: 0.04
+    });
+
+    const trimBlueMat = new THREE.MeshStandardMaterial({
+      color: 0x86becd,
+      roughness: 0.65,
+      metalness: 0.05
+    });
+
+    const matteBlackMat = new THREE.MeshStandardMaterial({
+      color: 0x202124,
+      roughness: 0.58,
+      metalness: 0.14
+    });
+
+    const darkRubberMat = new THREE.MeshStandardMaterial({
+      color: 0x161719,
+      roughness: 0.84,
+      metalness: 0.06
+    });
+
+    const chromeMat = new THREE.MeshStandardMaterial({
+      color: 0xc8cfd4,
+      roughness: 0.24,
+      metalness: 0.88
+    });
+
+    const redCartridgeMat = new THREE.MeshStandardMaterial({
+      color: 0xd93829,
+      roughness: 0.34,
+      metalness: 0.16
+    });
+
+    function createYutoLogoTexture() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 512;
+      const ctx = canvas.getContext("2d");
+
+      ctx.fillStyle = "#d8dadb";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "rgba(0,0,0,0.025)";
+      for (let i = 0; i < 3600; i++) {
+        ctx.fillRect(
+          Math.random() * canvas.width,
+          Math.random() * canvas.height,
+          2,
+          2
+        );
+      }
+
+      ctx.fillStyle = "#202124";
+      ctx.font = "italic 600 108px 'Brush Script MT', 'Segoe Script', 'Snell Roundhand', Georgia, serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("Yuto", canvas.width / 2, canvas.height / 2 + 8);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function createPlatterTexture() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024;
+      canvas.height = 1024;
+      const ctx = canvas.getContext("2d");
+      const cx = 512;
+      const cy = 512;
+
+      ctx.fillStyle = "#17181a";
+      ctx.fillRect(0, 0, 1024, 1024);
+
+      for (let r = 80; r < 490; r += 5) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.strokeStyle = r % 10 === 0 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.35)";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 145, 0, Math.PI * 2);
+      ctx.fillStyle = "#232529";
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, 145, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    const pivotGroup = new THREE.Group();
+    scene.add(pivotGroup);
+
+    const turntableGroup = new THREE.Group();
+    pivotGroup.add(turntableGroup);
+
+    const boxW = 3.45;
+    const boxH = 0.92;
+    const boxD = 2.85;
+    const baseY = 0;
+
+    const baseBox = new THREE.Mesh(
+      new THREE.BoxGeometry(boxW, boxH, boxD),
+      pastelBlueMat
+    );
+    baseBox.position.set(0, baseY + boxH / 2, 0);
+    baseBox.castShadow = true;
+    baseBox.receiveShadow = true;
+    turntableGroup.add(baseBox);
+
+    const topRim = new THREE.Mesh(
+      new THREE.BoxGeometry(boxW + 0.02, 0.04, boxD + 0.02),
+      trimBlueMat
+    );
+    topRim.position.set(0, baseY + boxH - 0.01, 0);
+    turntableGroup.add(topRim);
+
+    const footGeo = new THREE.CylinderGeometry(0.14, 0.16, 0.03, 20);
+    [
+      [-boxW * 0.36, -boxD * 0.34],
+      [boxW * 0.36, -boxD * 0.34],
+      [-boxW * 0.36, boxD * 0.34],
+      [boxW * 0.36, boxD * 0.34]
+    ].forEach(([x, z]) => {
+      const foot = new THREE.Mesh(footGeo, darkRubberMat);
+      foot.position.set(x, baseY - 0.015, z);
+      turntableGroup.add(foot);
+    });
+
+    const deckPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(boxW - 0.22, 0.06, boxD - 0.22),
+      matteBlackMat
+    );
+    deckPanel.position.set(0, baseY + boxH + 0.01, 0);
+    deckPanel.receiveShadow = true;
+    turntableGroup.add(deckPanel);
+
+    const deckTopY = baseY + boxH + 0.04;
+
+    const cornerGeo = new THREE.BoxGeometry(0.25, boxH + 0.03, 0.25);
+    const rivetGeo = new THREE.SphereGeometry(0.018, 12, 12);
+    const corners = [
+      [-boxW / 2 + 0.08, boxD / 2 - 0.08],
+      [boxW / 2 - 0.08, boxD / 2 - 0.08],
+      [-boxW / 2 + 0.08, -boxD / 2 + 0.08],
+      [boxW / 2 - 0.08, -boxD / 2 + 0.08]
+    ];
+    corners.forEach(([x, z]) => {
+      const corner = new THREE.Mesh(cornerGeo, chromeMat);
+      corner.position.set(x, baseY + boxH / 2, z);
+      corner.castShadow = true;
+      turntableGroup.add(corner);
+
+      const r1 = new THREE.Mesh(rivetGeo, chromeMat);
+      r1.position.set(x, baseY + boxH * 0.72, z + (z > 0 ? 0.13 : -0.13));
+      turntableGroup.add(r1);
+
+      const r2 = new THREE.Mesh(rivetGeo, chromeMat);
+      r2.position.set(x + (x > 0 ? 0.13 : -0.13), baseY + boxH * 0.72, z);
+      turntableGroup.add(r2);
+    });
+
+    const handleGroup = new THREE.Group();
+    handleGroup.position.set(0, baseY + boxH * 0.44, boxD / 2 + 0.06);
+    turntableGroup.add(handleGroup);
+
+    const strap = new THREE.Mesh(
+      new THREE.BoxGeometry(1.18, 0.22, 0.13),
+      pastelBlueMat
+    );
+    strap.position.set(0, -0.05, 0.06);
+    strap.castShadow = true;
+    handleGroup.add(strap);
+
+    [-0.58, 0.58].forEach((x) => {
+      const bracket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.34, 0.08),
+        chromeMat
+      );
+      bracket.position.set(x, 0.02, -0.01);
+      bracket.castShadow = true;
+      handleGroup.add(bracket);
+    });
+
+    const latch = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.26, 0.08),
+      chromeMat
+    );
+    latch.position.set(0, 0.2, -0.02);
+    handleGroup.add(latch);
+
+    const speakerGroup = new THREE.Group();
+    speakerGroup.position.set(boxW / 2 + 0.01, baseY + boxH * 0.48, 0.45);
+    turntableGroup.add(speakerGroup);
+
+    const speakerBacking = new THREE.Mesh(
+      new THREE.BoxGeometry(0.02, 0.46, 0.74),
+      new THREE.MeshStandardMaterial({ color: 0x3f4347, roughness: 0.8 })
+    );
+    speakerGroup.add(speakerBacking);
+
+    for (let i = -3; i <= 3; i++) {
+      const slat = new THREE.Mesh(
+        new THREE.BoxGeometry(0.03, 0.024, 0.68),
+        new THREE.MeshStandardMaterial({ color: 0x7c8186, roughness: 0.55, metalness: 0.35 })
+      );
+      slat.position.set(0.012, i * 0.055, 0);
+      speakerGroup.add(slat);
+    }
+
+    // 唱盤與動態「專封」封面
+    const platterGroup = new THREE.Group();
+    platterGroup.position.set(-0.54, deckTopY, 0.04);
+    turntableGroup.add(platterGroup);
+
+    const platterDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.96, 1.0, 0.09, 64),
+      darkRubberMat
+    );
+    platterDisc.position.y = 0.045;
+    platterDisc.castShadow = true;
+    platterDisc.receiveShadow = true;
+    platterGroup.add(platterDisc);
+
+    const outerBezel = new THREE.Mesh(
+      new THREE.TorusGeometry(0.97, 0.014, 12, 64),
+      new THREE.MeshStandardMaterial({ color: 0x3b3e44, roughness: 0.4, metalness: 0.3 })
+    );
+    outerBezel.rotation.x = Math.PI / 2;
+    outerBezel.position.y = 0.088;
+    platterGroup.add(outerBezel);
+
+    const defaultPlatterTex = createPlatterTexture();
+    const platterMat = new THREE.MeshStandardMaterial({
+      map: defaultPlatterTex,
+      roughness: 0.55,
+      metalness: 0.12
+    });
+    const platterTop = new THREE.Mesh(
+      new THREE.CircleGeometry(0.92, 64),
+      platterMat
+    );
+    platterTop.rotation.x = -Math.PI / 2;
+    platterTop.position.y = 0.092;
+    platterTop.receiveShadow = true;
+    platterGroup.add(platterTop);
+
+    const texLoader = new THREE.TextureLoader();
+    let activeCoverPath = "";
+    function applySongCoverTexture(rawCover) {
+      const normalized = (rawCover || "").trim();
+      if (!normalized) {
+        activeCoverPath = "";
+        platterMat.map = defaultPlatterTex;
+        platterMat.needsUpdate = true;
+        return;
+      }
+      if (normalized === activeCoverPath) return;
+      activeCoverPath = normalized;
+      texLoader.load(
+        resolveAssetPath(normalized),
+        (tex) => {
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.anisotropy = 4;
+          platterMat.map = tex;
+          platterMat.needsUpdate = true;
+        },
+        undefined,
+        () => {
+          platterMat.map = defaultPlatterTex;
+          platterMat.needsUpdate = true;
+        }
+      );
+    }
+
+    const spindle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.032, 0.25, 24),
+      chromeMat
+    );
+    spindle.position.y = 0.145;
+    spindle.castShadow = true;
+    platterGroup.add(spindle);
+
+    const centerPuck = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.12, 0.035, 32),
+      chromeMat
+    );
+    centerPuck.position.y = 0.105;
+    platterGroup.add(centerPuck);
+
+    // 唱臂組件（播放時往左擺動，使唱頭與紅色唱針精準落在唱片溝槽上）
+    const armPivot = new THREE.Group();
+    armPivot.position.set(0.88, deckTopY + 0.12, -0.26);
+    turntableGroup.add(armPivot);
+
+    const armBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.17, 0.21, 0.14, 32),
+      matteBlackMat
+    );
+    armBase.position.y = -0.05;
+    armBase.castShadow = true;
+    armPivot.add(armBase);
+
+    const armHousing = new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.22, 0.34),
+      matteBlackMat
+    );
+    armHousing.position.set(0, 0.08, 0);
+    armHousing.castShadow = true;
+    armPivot.add(armHousing);
+
+    const counterweight = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.085, 0.18, 24),
+      chromeMat
+    );
+    counterweight.rotation.x = Math.PI / 2;
+    counterweight.position.set(0, 0.09, -0.22);
+    counterweight.castShadow = true;
+    armPivot.add(counterweight);
+
+    const armTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.022, 0.022, 1.18, 20),
+      chromeMat
+    );
+    armTube.rotation.x = Math.PI / 2;
+    armTube.position.set(-0.04, 0.07, 0.56);
+    armTube.castShadow = true;
+    armPivot.add(armTube);
+
+    const headshell = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.075, 0.24),
+      matteBlackMat
+    );
+    headshell.position.set(-0.04, 0.06, 1.18);
+    headshell.rotation.y = 0.22;
+    headshell.castShadow = true;
+    armPivot.add(headshell);
+
+    const redStylus = new THREE.Mesh(
+      new THREE.BoxGeometry(0.115, 0.055, 0.11),
+      redCartridgeMat
+    );
+    redStylus.position.set(-0.02, 0.02, 1.24);
+    redStylus.rotation.y = 0.22;
+    armPivot.add(redStylus);
+
+    const armRest = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.12, 0.08),
+      matteBlackMat
+    );
+    armRest.position.set(0.62, deckTopY + 0.06, 0.35);
+    turntableGroup.add(armRest);
+
+    [
+      [0.68, 0.8],
+      [1.08, 0.66]
+    ].forEach(([x, z]) => {
+      const knobGroup = new THREE.Group();
+      knobGroup.position.set(x, deckTopY + 0.07, z);
+
+      const knob = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.12, 0.14, 28),
+        matteBlackMat
+      );
+      knob.castShadow = true;
+      knobGroup.add(knob);
+
+      const indicator = new THREE.Mesh(
+        new THREE.BoxGeometry(0.018, 0.142, 0.03),
+        chromeMat
+      );
+      indicator.position.set(0, 0.002, 0.105);
+      knobGroup.add(indicator);
+
+      turntableGroup.add(knobGroup);
+    });
+
+    const powerSwitch = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.08, 0.14),
+      matteBlackMat
+    );
+    powerSwitch.position.set(1.12, deckTopY + 0.04, 0.15);
+    turntableGroup.add(powerSwitch);
+
+    const lidPivot = new THREE.Group();
+    const lidThickness = 0.28;
+    const lidHeight = 2.48;
+    lidPivot.position.set(0, baseY + boxH, -boxD / 2 + lidThickness / 2);
+    const initialLidAngle = -0.2;
+    lidPivot.rotation.x = initialLidAngle;
+    turntableGroup.add(lidPivot);
+
+    const lidOuter = new THREE.Mesh(
+      new THREE.BoxGeometry(boxW, lidHeight, lidThickness),
+      pastelBlueMat
+    );
+    lidOuter.position.set(0, lidHeight / 2, 0);
+    lidOuter.castShadow = true;
+    lidOuter.receiveShadow = true;
+    lidPivot.add(lidOuter);
+
+    const yutoTex = createYutoLogoTexture();
+    const lidInner = new THREE.Mesh(
+      new THREE.PlaneGeometry(boxW - 0.28, lidHeight - 0.28),
+      new THREE.MeshStandardMaterial({ map: yutoTex, roughness: 0.86 })
+    );
+    lidInner.rotation.y = Math.PI;
+    lidInner.position.set(0, lidHeight / 2, -lidThickness / 2 - 0.002);
+    lidPivot.add(lidInner);
+
+    const topClasp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.12, 0.08),
+      chromeMat
+    );
+    topClasp.position.set(0, lidHeight + 0.02, 0);
+    lidPivot.add(topClasp);
+
+    turntableGroup.updateMatrixWorld(true);
+    const fullBox = new THREE.Box3().setFromObject(turntableGroup);
+    const modelCenter = new THREE.Vector3();
+    fullBox.getCenter(modelCenter);
+    turntableGroup.position.sub(modelCenter);
+
+    const cornerTipWorld = new THREE.Vector3(
+      -boxW / 2 - 0.045 - modelCenter.x,
+      baseY + boxH + 0.015 - modelCenter.y,
+      boxD / 2 + 0.045 - modelCenter.z
+    );
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(36, 36),
+      new THREE.ShadowMaterial({ opacity: 0.14 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = fullBox.min.y - modelCenter.y - 0.01;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    let targetArmAngle = 0;
+
+    let pointerSideRatio = 0;
+    let pointerUpRatio = 0;
+    let pointerDownRatio = 0;
+
+    function getBrandCenterY() {
+      const rect = brandEl.getBoundingClientRect();
+      return rect.top + rect.height * 0.5;
+    }
+
+    let isDragging = false;
+    let dragMoved = false;
+    let downX = 0;
+    let downY = 0;
+    let prevX = 0;
+    let prevY = 0;
+    let dragRotY = 0;
+    let dragRotX = 0;
+    let zoomDist = 8.9;
+
+    const camDir = new THREE.Vector3(0, 0.36, 0.933).normalize();
+    function alignMidNavToCornerTip() {
+      const refCam = camera.clone();
+      refCam.position.copy(camDir).multiplyScalar(zoomDist);
+      refCam.lookAt(0, 0, 0);
+      refCam.updateMatrixWorld(true);
+
+      const projected = cornerTipWorld.clone().project(refCam);
+      const screenY = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+      midNavEl.style.top = `${screenY}px`;
+    }
+    alignMidNavToCornerTip();
+
+    container.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      isDragging = true;
+      dragMoved = false;
+      downX = prevX = e.clientX;
+      downY = prevY = e.clientY;
+    });
+
+    window.addEventListener("pointerup", (e) => {
+      if (e.button !== 0) return;
+      const wasDragging = isDragging;
+      isDragging = false;
+
+      const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (wasDragging && !dragMoved && dist < 5 && !contentLayer.classList.contains("is-open")) {
+        if (isPlaying) {
+          stopBackgroundMusic();
+        } else {
+          startBackgroundMusic(false);
+        }
+      }
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      const halfW = window.innerWidth * 0.5;
+      const halfH = window.innerHeight * 0.5;
+      const brandY = getBrandCenterY();
+
+      pointerSideRatio = THREE.MathUtils.clamp((e.clientX - halfW) / (halfW * 0.76), -1, 1);
+
+      if (e.clientY <= halfH) {
+        const upSpan = Math.max(halfH - brandY, 1);
+        pointerUpRatio = THREE.MathUtils.clamp((halfH - e.clientY) / upSpan, 0, 1);
+        pointerDownRatio = 0;
+      } else {
+        pointerUpRatio = 0;
+        pointerDownRatio = THREE.MathUtils.clamp((e.clientY - halfH) / halfH, 0, 1);
+      }
+
+      if (!isDragging) return;
+      const dx = e.clientX - prevX;
+      const dy = e.clientY - prevY;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) {
+        dragMoved = true;
+      }
+      prevX = e.clientX;
+      prevY = e.clientY;
+
+      dragRotY += dx * 0.008;
+      dragRotX = THREE.MathUtils.clamp(dragRotX + dy * 0.006, -0.55, 0.75);
+    });
+
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        if (contentLayer.classList.contains("is-open")) return;
+        zoomDist = THREE.MathUtils.clamp(zoomDist + e.deltaY * 0.004, 4.8, 14.5);
+        alignMidNavToCornerTip();
+      },
+      { passive: true }
+    );
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      alignMidNavToCornerTip();
+    });
+
+    loadAllData();
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      for (const btn of popButtons) {
+        btn.update(dt);
+      }
+
+      if (isPlaying) {
+        platterGroup.rotation.y -= dt * 2.2;
+      }
+
+      armPivot.rotation.y = THREE.MathUtils.lerp(
+        armPivot.rotation.y,
+        targetArmAngle,
+        dt * 5
+      );
+
+      const hoverYaw = pointerSideRatio * 1.32;
+      const upPitch = pointerUpRatio * 0.58;
+      const downPitch = pointerDownRatio * 0.32;
+      const hoverPitch = upPitch - downPitch;
+
+      pivotGroup.rotation.y = THREE.MathUtils.lerp(
+        pivotGroup.rotation.y,
+        dragRotY + hoverYaw,
+        dt * 7
+      );
+      pivotGroup.rotation.x = THREE.MathUtils.lerp(
+        pivotGroup.rotation.x,
+        dragRotX + hoverPitch,
+        dt * 7
+      );
+
+      const targetCenterY = -pointerUpRatio * 0.42;
+      const targetDist = Math.max(4.5, zoomDist - pointerUpRatio * 1.1);
+
+      const desiredCamPos = camDir.clone().multiplyScalar(targetDist);
+      desiredCamPos.y += targetCenterY;
+      camera.position.lerp(desiredCamPos, dt * 8);
+      camera.lookAt(0, targetCenterY, 0);
+
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
