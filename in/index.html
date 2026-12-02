@@ -59,12 +59,12 @@
       cursor: pointer;
     }
 
-    /* 右上角播放資訊（連結「曲/詞」裡「聽」的連結，點擊跳轉至該首歌介紹／歌詞頁） */
+    /* 右上角播放資訊與隨機播放切換 */
     .now-playing-wrap {
       position: fixed;
       top: 1.65rem;
       right: 2rem;
-      max-width: min(56vw, 560px);
+      max-width: min(62vw, 620px);
       display: flex;
       align-items: center;
       justify-content: flex-end;
@@ -72,12 +72,20 @@
       z-index: 40;
       font-size: 0.95rem;
       color: var(--muted);
-      text-decoration: none;
-      cursor: pointer;
-      transition: color 0.2s ease, transform 0.2s ease;
+      transition: color 0.2s ease;
     }
 
-    .now-playing-wrap:hover {
+    .now-playing-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      color: inherit;
+      text-decoration: none;
+      cursor: pointer;
+      min-width: 0;
+    }
+
+    .now-playing-link:hover {
       color: var(--ink);
     }
 
@@ -100,6 +108,26 @@
     .now-playing-wrap.is-playing .play-dot {
       background: var(--danger);
       transform: scale(1.25);
+    }
+
+    .shuffle-btn {
+      background: transparent;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font: inherit;
+      font-size: 0.78rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: all 0.18s ease;
+    }
+
+    .shuffle-btn.is-active {
+      color: var(--ink);
+      border-color: var(--ink);
+      background: rgba(23, 23, 23, 0.07);
+      font-weight: 600;
     }
 
     /* 背景音訊／YouTube 播放器容器 */
@@ -387,10 +415,8 @@
       object-fit: cover;
       object-position: center;
       opacity: 0.55;
-      /* 預留下方空間，在圖片底部前就開始漸淡＋模糊消失 */
       -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 92%);
       mask-image: linear-gradient(to bottom, #000 0%, #000 45%, transparent 92%);
-      filter: blur(0px);
     }
 
     .band-photo-blur-overlay {
@@ -452,6 +478,7 @@
       align-items: center;
       gap: 0.75rem;
       margin-top: 0.6rem;
+      flex-wrap: wrap;
     }
 
     .action-btn {
@@ -486,10 +513,13 @@
 
   <div id="brand-logo" class="brand" title="回到主頁">YUTO / ユト</div>
 
-  <a id="now-playing-box" class="now-playing-wrap" href="#/song/0" title="前往這首歌的介紹與歌詞頁面">
-    <span class="play-dot"></span>
-    <span id="now-playing-text" class="now-playing-text">再生中 — （曲名 by バンド）</span>
-  </a>
+  <div id="now-playing-box" class="now-playing-wrap">
+    <a id="now-playing-link" class="now-playing-link" href="#/song/0" title="前往這首歌的介紹與歌詞頁面">
+      <span class="play-dot"></span>
+      <span id="now-playing-text" class="now-playing-text">再生中 — （曲名 by バンド）</span>
+    </a>
+    <button id="shuffle-toggle-btn" type="button" class="shuffle-btn is-active" title="切換歌曲隨機播放">隨機</button>
+  </div>
 
   <!-- 背景唱片機播放「聽」連結的隱藏播放器 -->
   <div id="media-bridge" class="media-bridge" aria-hidden="true">
@@ -521,7 +551,9 @@
     const brandEl = document.getElementById("brand-logo");
     const midNavEl = document.getElementById("mid-nav");
     const nowPlayingBox = document.getElementById("now-playing-box");
+    const nowPlayingLink = document.getElementById("now-playing-link");
     const nowPlayingText = document.getElementById("now-playing-text");
+    const shuffleBtn = document.getElementById("shuffle-toggle-btn");
     const bgAudio = document.getElementById("bg-audio");
     const bgYtSlot = document.getElementById("bg-yt-slot");
     const navBandEl = document.getElementById("nav-band");
@@ -530,7 +562,7 @@
     const contentInner = document.getElementById("content-inner");
 
     // =========================================================
-    // 資料狀態（支援動態欄位標題、樂團、曲/詞、成員、圖標）
+    // 資料狀態（支援動態欄位標題、樂團、曲/詞、成員、圖標、隨機播放）
     // =========================================================
     let bandsData = [];
     let bandsHeaders = [];
@@ -538,13 +570,32 @@
     let songsHeaders = [];
     let membersData = [];
     let membersHeaders = [];
-    let iconsMap = new Map(); // 軟體名稱 -> logo2 路徑
+    let iconsMap = new Map();
 
     let currentTrackIdx = 0;
     let isPlaying = false;
+    let isShuffleEnabled = true;
     let isSongVideoPlaying = false;
-    let vectorLogoCache = new Map(); // 樂團名 -> SVG 字串
-    let bandColorCache = new Map();  // 團照路徑 -> { rgb, hex }
+    let vectorLogoCache = new Map();
+    let bandColorCache = new Map();
+
+    shuffleBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      isShuffleEnabled = !isShuffleEnabled;
+      shuffleBtn.classList.toggle("is-active", isShuffleEnabled);
+    });
+
+    function pickNextTrackIndex(currentIdx) {
+      if (songsData.length <= 1) return 0;
+      if (isShuffleEnabled) {
+        let next = Math.floor(Math.random() * songsData.length);
+        if (next === currentIdx) {
+          next = (currentIdx + 1 + Math.floor(Math.random() * (songsData.length - 1))) % songsData.length;
+        }
+        return next;
+      }
+      return (currentIdx + 1) % songsData.length;
+    }
 
     function parseCSVWithHeaders(text) {
       const rows = [];
@@ -671,9 +722,7 @@
     }
 
     // =========================================================
-    // 背景播放與單曲影片連動規則：
-    // - 影片播放時：背景歌曲立刻停止
-    // - 影片暫停時：背景自動換新歌並從頭播放
+    // 背景播放、隨機換曲與單曲影片連動
     // =========================================================
     let ytMessageListenerBound = false;
     function bindYouTubeStateListener() {
@@ -684,7 +733,6 @@
         try {
           const data = JSON.parse(event.data);
           if (data.event === "infoDelivery" && data.info && typeof data.info.playerState === "number") {
-            // 1 = playing, 2 = paused, 0 = ended
             if (data.info.playerState === 1) {
               onSongVideoStarted();
             } else if (data.info.playerState === 2 || data.info.playerState === 0) {
@@ -696,9 +744,17 @@
     }
     bindYouTubeStateListener();
 
+    bgAudio.addEventListener("ended", () => {
+      if (!isPlaying || isSongVideoPlaying) return;
+      currentTrackIdx = pickNextTrackIndex(currentTrackIdx);
+      updateNowPlayingUI();
+      startBackgroundMusic(true);
+    });
+
     function stopBackgroundMusic() {
       isPlaying = false;
       targetArmAngle = 0;
+      targetArmLiftY = 0;
       nowPlayingBox.classList.remove("is-playing");
       bgAudio.pause();
       bgYtSlot.innerHTML = "";
@@ -709,7 +765,9 @@
       if (songsData.length === 0) return;
 
       isPlaying = true;
-      targetArmAngle = 0.28;
+      // 往左側唱片溝槽精準落針，並微幅下壓唱臂接觸唱片
+      targetArmAngle = -0.42;
+      targetArmLiftY = -0.025;
       nowPlayingBox.classList.add("is-playing");
 
       const item = songsData[currentTrackIdx] || songsData[0];
@@ -748,7 +806,7 @@
       if (!isSongVideoPlaying) return;
       isSongVideoPlaying = false;
       if (songsData.length > 0) {
-        currentTrackIdx = (currentTrackIdx + 1) % songsData.length;
+        currentTrackIdx = pickNextTrackIndex(currentTrackIdx);
         updateNowPlayingUI();
         startBackgroundMusic(true);
       }
@@ -763,11 +821,11 @@
         const songName = item[getSongTitleHeader()] || getSongTitleHeader();
         const bandName = item[getSongBandHeader()] || getSongBandHeader();
         nowPlayingText.textContent = `再生中 — ${songName} by ${bandName}`;
-        nowPlayingBox.href = `#/song/${currentTrackIdx}`;
+        nowPlayingLink.href = `#/song/${currentTrackIdx}`;
         applySongCoverTexture(item[getCoverHeader()] || "");
       } else {
         nowPlayingText.textContent = "再生中 — （曲名 by バンド）";
-        nowPlayingBox.href = "#/songs";
+        nowPlayingLink.href = "#/songs";
       }
     }
 
@@ -790,7 +848,9 @@
       if (songRes) {
         songsData = songRes.rows;
         songsHeaders = songRes.headers;
-        currentTrackIdx = 0;
+        currentTrackIdx = isShuffleEnabled && songsData.length > 0
+          ? Math.floor(Math.random() * songsData.length)
+          : 0;
       }
 
       const memberRes = await fetchFirstAvailableCSV([
@@ -849,7 +909,6 @@
             ctx.drawImage(img, 0, 0, off.width, off.height);
             const { data, width, height } = ctx.getImageData(0, 0, off.width, off.height);
 
-            // 將非背景亮色像素轉為向量矩形像素／輪廓路徑，確保同一比例框內顯示
             let rects = "";
             const step = 3;
             for (let y = 0; y < height; y += step) {
@@ -869,7 +928,6 @@
               return;
             }
 
-            // 統一以固定高度 76px 呈現，讓各團 Logo 視覺大小比例一致
             const svg = `<svg viewBox="0 0 ${width} ${height}" height="76" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${safeText}">${rects}</svg>`;
             vectorLogoCache.set(cacheKey, svg);
             resolve(svg);
@@ -916,7 +974,6 @@
               resolve({ rgb: "244, 243, 239", hex: "#f4f3ef" });
               return;
             }
-            // 略微提亮混入暖白，避免底色過暗影響文字可讀性同時保留主色調
             const r = Math.min(255, Math.round(rSum / count * 0.72 + 244 * 0.28));
             const g = Math.min(255, Math.round(gSum / count * 0.72 + 243 * 0.28));
             const b = Math.min(255, Math.round(bSum / count * 0.72 + 239 * 0.28));
@@ -1022,7 +1079,6 @@
       const activeVal = [band[activeCol], band[active2Col]].filter(Boolean).join(" / ") || "暫缺";
       const introVal = band[introCol] || "";
 
-      // 官方連結列（官網 / 官推 / 官哀居，無則寫暫缺但保留圖標）
       const officialCols = bandsHeaders.filter((h) => h.includes("官") || h.includes("網") || h.includes("推") || h.includes("哀居") || h.includes("IG"));
       const officialItems = (officialCols.length > 0 ? officialCols : ["官推"]).map((col) => {
         const val = (band[col] || "").trim();
@@ -1034,7 +1090,6 @@
         return `<span class="social-item">${renderIconTag(col)}${content}</span>`;
       }).join('<span class="social-sep">|</span>');
 
-      // 成員連結區（依該樂團成員人數逐行排列）
       const mNameCol = membersHeaders.find((h) => h.includes("名稱") || h.includes("名字")) || "名稱";
       const mBandCol = membersHeaders.find((h) => h.includes("樂團") || h.includes("團")) || "樂團";
       const mSocialCols = membersHeaders.filter((h) => h !== mNameCol && h !== mBandCol);
@@ -1252,7 +1307,7 @@
     window.addEventListener("hashchange", () => handleHashRoute(false));
     brandEl.addEventListener("click", () => closeContentLayer());
 
-    nowPlayingBox.addEventListener("click", (e) => {
+    nowPlayingLink.addEventListener("click", (e) => {
       e.preventDefault();
       window.location.hash = `#/song/${currentTrackIdx}`;
     });
@@ -1699,9 +1754,10 @@
     centerPuck.position.y = 0.105;
     platterGroup.add(centerPuck);
 
-    // 唱臂組件（播放時往左擺動，使唱頭與紅色唱針精準落在唱片溝槽上）
+    // 唱臂組件（播放時往左擺動、唱針落在左側唱片上）
     const armPivot = new THREE.Group();
-    armPivot.position.set(0.88, deckTopY + 0.12, -0.26);
+    const armBaseY = deckTopY + 0.12;
+    armPivot.position.set(0.88, armBaseY, -0.26);
     turntableGroup.add(armPivot);
 
     const armBase = new THREE.Mesh(
@@ -1848,6 +1904,7 @@
     scene.add(ground);
 
     let targetArmAngle = 0;
+    let targetArmLiftY = 0;
 
     let pointerSideRatio = 0;
     let pointerUpRatio = 0;
@@ -1968,6 +2025,11 @@
       armPivot.rotation.y = THREE.MathUtils.lerp(
         armPivot.rotation.y,
         targetArmAngle,
+        dt * 5
+      );
+      armPivot.position.y = THREE.MathUtils.lerp(
+        armPivot.position.y,
+        armBaseY + targetArmLiftY,
         dt * 5
       );
 
