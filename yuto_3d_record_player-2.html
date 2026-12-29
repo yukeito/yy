@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YUTO / ユト</title>
+  <!-- Tailwind CSS and CJK fonts (including U+9ED2 黒) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&family=Noto+Sans+JP:wght@400;500;700;900&family=Noto+Serif+JP:wght@500;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg: #f4f3ef;
+      --ink: #171717;
+      --muted: #5a5a5a;
+      --surface: rgba(244, 243, 239, 0.94);
+      --line: rgba(23, 23, 23, 0.16);
+      --font-sans-cjk: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Microsoft JhengHei", "PingFang TC", sans-serif;
+      --font-serif-cjk: "Noto Serif JP", "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif TC", Georgia, serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--font-sans-cjk);
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+      -webkit-user-select: none;
+      transition: background-color 0.5s ease;
+    }
+
+    .font-serif-editorial {
+      font-family: var(--font-serif-cjk);
+    }
+
+    #canvas-wrap {
+      position: fixed;
+      inset: 0;
+      cursor: grab;
+      z-index: 1;
+    }
+
+    #canvas-wrap:active {
+      cursor: grabbing;
+    }
+
+    /* Top-left brand logo (returns to home) */
+    .brand {
+      position: fixed;
+      top: 1.5rem;
+      left: 2rem;
+      font-family: var(--font-sans-cjk);
+      font-weight: 900;
+      font-size: clamp(1.5rem, 2.4vw, 2.1rem);
+      letter-spacing: 0.04em;
+      line-height: 1.1;
+      color: var(--ink);
+      z-index: 40;
+      cursor: pointer;
+    }
+
+    /* Center home outline buttons: BANDs / SONGs */
+    .mid-nav {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: 66%;
+      transform: translateY(-50%);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: clamp(4rem, 24vw, 22rem);
+      z-index: 15;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+
+    body.panel-open .mid-nav {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .nav-item {
+      pointer-events: auto;
+      cursor: pointer;
+      font-family: "Inter", var(--font-sans-cjk);
+      font-weight: 900;
+      font-size: clamp(2.5rem, 5.4vw, 4.7rem);
+      line-height: 1;
+      letter-spacing: 0.04em;
+      color: transparent;
+      -webkit-text-stroke: 2px var(--ink);
+      background: transparent;
+      border: none;
+      outline: none;
+      padding: 0.5rem 0.85rem;
+      will-change: transform;
+      transition: color 0.18s ease;
+    }
+
+    @media (hover: hover) {
+      .nav-item:hover {
+        color: var(--ink);
+      }
+    }
+
+    /* Curated overlay layer */
+    .content-layer {
+      position: fixed;
+      inset: 0;
+      background: var(--surface);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      z-index: 30;
+      overflow-y: auto;
+      padding: 6rem 1.5rem 5rem;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(16px);
+      transition: opacity 0.28s ease, transform 0.28s ease, background-color 0.45s ease;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .content-layer.is-open {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .content-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      position: relative;
+      z-index: 2;
+    }
+
+    .editorial-band-card {
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.25s ease, border-color 0.25s ease;
+    }
+
+    .editorial-band-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--ink);
+    }
+
+    .editorial-band-card .card-bg {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      transform: scale(1.06);
+      transition: opacity 0.35s ease, transform 0.45s ease;
+    }
+
+    .editorial-band-card:hover .card-bg {
+      opacity: 0.2;
+      transform: scale(1);
+    }
+
+    .editorial-photo-fade {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      overflow: hidden;
+      background: rgba(23, 23, 23, 0.05);
+    }
+
+    .editorial-photo-fade img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+      mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+    }
+
+    /* Hidden background audio element (.m4a) */
+    .sr-audio {
+      position: fixed;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Balanced prose container with symmetric padding */
+    .prose-box {
+      padding: 1.75rem;
+      line-height: 1.95;
+      font-size: 1rem;
+      color: #1f1f1f;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(23, 23, 23, 0.14);
+      border-radius: 1rem;
+    }
+
+    @media (max-width: 640px) {
+      .brand {
+        top: 1.15rem;
+        left: 1.25rem;
+      }
+      .mid-nav {
+        gap: 2.2rem;
+        top: 72%;
+      }
+      .prose-box {
+        padding: 1.35rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+
+  <div id="brand-logo" class="brand">YUTO / ユト</div>
+
+  <audio id="bg-audio" class="sr-audio" preload="metadata" loop></audio>
+
+  <nav id="mid-nav" class="mid-nav">
+    <button id="nav-band" type="button" class="nav-item" data-view="bands">BANDs</button>
+    <button id="nav-song" type="button" class="nav-item" data-view="songs">SONGs</button>
+  </nav>
+
+  <section id="content-layer" class="content-layer" aria-live="polite">
+    <div id="content-inner" class="content-inner"></div>
+  </section>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    // =========================================================
+    // Standalone .m4a background audio source.
+    // Set e.g. "./bgm.m4a" for a single global track, or leave ""
+    // to fall back to the active song's .m4a column in songs.csv.
+    // =========================================================
+    const BG_AUDIO_SRC = "";
+
+    const container = document.getElementById("canvas-wrap");
+    const brandEl = document.getElementById("brand-logo");
+    const bgAudio = document.getElementById("bg-audio");
+    const navBandEl = document.getElementById("nav-band");
+    const navSongEl = document.getElementById("nav-song");
+    const contentLayer = document.getElementById("content-layer");
+    const contentInner = document.getElementById("content-inner");
+
+    let bandsData = [];
+    let bandsHeaders = [];
+    let songsData = [];
+    let songsHeaders = [];
+
+    let currentTrackIdx = 0;
+    let isPlaying = false;
+    let isSongVideoPlaying = false;
+    let targetArmAngle = 0;
+    let targetArmLiftY = 0;
+
+    // =========================================================
+    // Complete fallback dataset: 4 bands & 15 songs (verified MV IDs)
+    // =========================================================
+    const FALLBACK_BANDS = [
+      {
+        "樂團": "ザアザア",
+        "成團日期": "2014",
+        "活動時間": "2014 ~ 今",
+        "官方帳號": "@xaaxaa_official",
+        "介紹": "ザアザア成軍於2014年，以「中毒性」作為核心美學，長年將日常中的病態情緒、陰雨氛圍與人際裂痕轉化為極具戲劇張力的搖滾聲響。主唱一葵筆下的詞作擅長描繪脆弱與執念並存的心理風景，搭配團員紮實而富有畫面感的編曲，使每首作品都像一則潮濕而銳利的短篇故事，在聽者心中留下難以抹去的餘韻。",
+        "排版圖片": "https://placehold.co/960x600/202124/f4f3ef?text=XAAXAA"
+      },
+      {
+        "樂團": "XANVALA",
+        "成團日期": "2019",
+        "活動時間": "2019 ~ 今",
+        "官方帳號": "@XANVALA",
+        "介紹": "XANVALA於2019年正式啟動，以重型節奏、銳利吉他音牆與冷冽現代美學在視覺系樂壇建立起鮮明辨識度。樂團擅長將現場演出的爆發能量與精準的旋律線條結合，在混沌與秩序的拉鋸之間展現當代搖滾的侵略感。由巽作詞並與宗馬、Yuhma共同構築的音樂版圖，既保留暗黑張力，也散發出直面現實的強韌意志。",
+        "排版圖片": "https://placehold.co/960x600/181a1f/97cddb?text=XANVALA"
+      },
+      {
+        "樂團": "Azavana",
+        "成團日期": "2019",
+        "活動時間": "2019 ~ 今",
+        "官方帳號": "@AzavanaOfficial",
+        "介紹": "Azavana成軍於2019年，以濃厚的情感重量、詩意詞作與動態層次編曲為主要特色。他們的音景經常在極致靜謐的低語與磅礴奔湧的高潮之間自由切換，把傷痕、記憶與生存掙扎編織成宛如電影配樂般的聽覺體驗。遼一手包辦詞曲的創作模式，讓整體作品擁有一氣呵成的情緒脈絡與深邃餘味。",
+        "排版圖片": "https://placehold.co/960x600/262930/e8e6e1?text=Azavana"
+      },
+      {
+        "樂團": "黒蜜",
+        "成團日期": "2026",
+        "活動時間": "2026 ~ 今",
+        "官方帳號": "@KUROMITSU_offi",
+        "介紹": "黒蜜是於2026年展開活動的全新企劃，以甜膩誘人卻又暗藏毒性的強烈對比作為核心語彙。詞曲由乃亜操刀，作品經常遊走於病態純愛、心理依賴與自我吞噬的邊界之間，透過鮮明的視覺符號與緊湊旋律，把光影交界處的人性矛盾渲染得格外刺眼且令人上癮。",
+        "排版圖片": "https://placehold.co/960x600/1a1416/d93829?text=KUROMITSU"
+      }
+    ];
+
+    const FALLBACK_SONGS = [
+      {
+        "曲名": "ねじ曲がったしね",
+        "團": "ザアザア",
+        "收錄作品": "失敗作",
+        "發行日期": "2021/10",
+        "作曲": "ザアザア",
+        "作詞": "一葵",
+        "ytId": "sZDKKDWUsmg",
+        "audio": "",
+        "介紹": "收錄於2021年作品《失敗作》的〈ねじ曲がったしね〉，將人際關係中扭曲的言語暴力化為尖銳而壓迫的聲響。整首歌在冷嘲與失控之間反覆推進，描繪當善意與惡意失去界線時，個體內心被一點一點擠壓變形的窒息感。急促的節奏與一葵充滿張力的唱腔相互咬合，讓那股無處宣洩的憤怒與絕望顯得格外赤裸。"
+      },
+      {
+        "曲名": "ホラー",
+        "團": "ザアザア",
+        "收錄作品": "ホラー",
+        "發行日期": "2020/4",
+        "作曲": "ザアザア",
+        "作詞": "一葵",
+        "ytId": "Y9gvnmq5IcM",
+        "audio": "",
+        "介紹": "〈ホラー〉把日常裡隱約潛伏的不安具象成一場醒不來的惡夢。樂曲前段以克制而詭譎的氛圍緩緩鋪陳，彷彿走廊盡頭傳來的腳步聲一步步逼近，到了副歌則驟然掀開壓抑已久的恐懼情緒。它寫的不只是外在的驚悚，更是人被自己的念頭與孤獨包圍、逐漸分不清現實與幻覺的心理寒意。"
+      },
+      {
+        "曲名": "僕とOD",
+        "團": "ザアザア",
+        "收錄作品": "僕とOD",
+        "發行日期": "2024/10",
+        "作曲": "ザアザア",
+        "作詞": "一葵",
+        "ytId": "h3CO18xCXLc",
+        "audio": "",
+        "介紹": "2024年發行的〈僕とOD〉延續了ザアザア擅長處理的脆弱與依賴母題，以近乎囈語般的視角刻畫逃避現實與渴望被擁抱的矛盾心境。編曲在微醺般的浮游感與沉重鼓擊之間交錯，宛如情緒在清醒與麻痺的邊緣反覆擺盪，讓整首作品散發出一種令人心疼卻又無法移開視線的陰鬱美感。"
+      },
+      {
+        "曲名": "首吊りデート",
+        "團": "ザアザア",
+        "收錄作品": "楽な死に方",
+        "發行日期": "2025/6",
+        "作曲": "ザアザア",
+        "作詞": "一葵",
+        "ytId": "15mM0gFJHWg",
+        "audio": "",
+        "介紹": "收錄於2025年作品《楽な死に方》的〈首吊りデート〉，刻意將輕盈甜美的「約會」意象與沉重絕望的標題並列，製造出令人背脊發涼的反差。歌曲在看似輕鬆的律動裡藏著極端的不安與告別感，一葵以戲劇化的語氣將這場荒謬而美麗的對話推向高潮，展現樂團獨有的黑色浪漫。"
+      },
+      {
+        "曲名": "五線譜",
+        "團": "ザアザア",
+        "收錄作品": "五月病",
+        "發行日期": "2021/5",
+        "作曲": "ザアザア",
+        "作詞": "一葵",
+        "ytId": "ZHBbV3GLr4k",
+        "audio": "",
+        "介紹": "〈五線譜〉收錄於2021年的《五月病》，宛如在雨季午後攤開的一頁泛黃樂譜，靜靜紀錄著青春與失落交織的片刻。相較於樂團其他極端激烈的曲目，這首歌將更多重量放進旋律本身的酸澀與流動感之中，像是在反覆塗改的音符裡尋找一個尚未被現實磨平的自己。"
+      },
+      {
+        "曲名": "飼い猫",
+        "團": "黒蜜",
+        "收錄作品": "飼い猫",
+        "發行日期": "2026/9",
+        "作曲": "乃亜",
+        "作詞": "乃亜",
+        "ytId": "Ytqh1_rb670",
+        "audio": "",
+        "介紹": "由乃亜包辦詞曲的〈飼い猫〉，以「家貓」作為親密關係裡掌控與馴服的隱喻，描繪在溫柔撫摸與無形鎖鏈之間逐漸失去退路的心理狀態。旋律表面帶著黏稠而誘人的甜味，底層卻潛伏著銳利的佔有慾與不安，讓人聽見依賴如何一點一滴演變成無法掙脫的溫柔牢籠。"
+      },
+      {
+        "曲名": "獄詩",
+        "團": "Azavana",
+        "收錄作品": "獄詩",
+        "發行日期": "2025/10",
+        "作曲": "遼",
+        "作詞": "遼",
+        "ytId": "KjgqEBJ6enM",
+        "audio": "",
+        "介紹": "Azavana於2025年發行的〈獄詩〉，如同一封從幽暗深處寄出的懺悔信，將無法被赦免的罪疚與渴望救贖的呼喊揉合進宏大的音景之中。遼所構築的旋律線條兼具莊嚴與破碎感，在激烈的吉他咆哮與沉思般的留白間層層推進，讓每句歌詞都像是刻在牆壁上的詩行般沉重。"
+      },
+      {
+        "曲名": "脳内ピンク",
+        "團": "黒蜜",
+        "收錄作品": "脳内ピンク",
+        "發行日期": "2026/12",
+        "作曲": "乃亜",
+        "作詞": "乃亜",
+        "ytId": "GdAvBhJzp10",
+        "audio": "",
+        "介紹": "〈脳内ピンク〉把腦海中被粉紅色濾鏡過度渲染的幻想推向極致，呈現出一種既絢爛又近乎眩暈的狂熱狀態。乃亜以高密度的節奏與鮮明的對比色調，刻畫理性在強烈愛意與妄想侵蝕下逐步瓦解的瞬間，在甜膩歡快的外殼底下透出令人上癮的危險氣息。"
+      },
+      {
+        "曲名": "痣花",
+        "團": "Azavana",
+        "收錄作品": "0=",
+        "發行日期": "2024/11",
+        "作曲": "遼",
+        "作詞": "遼",
+        "ytId": "UaSq_saZQK4",
+        "audio": "",
+        "介紹": "收錄於2024年作品《0=》的〈痣花〉，將身上難以抹除的傷痕與瘀青比喻為綻放的花朵，在殘酷的視覺意象中蘊含著令人動容的生命韌性。整首歌以細膩而充滿張力的推進方式，陪著聽者在痛苦與記憶之間前行，提醒著那些曾經留下的印記，最終也成為構成自身存在的一部分。"
+      },
+      {
+        "曲名": "心音",
+        "團": "Azavana",
+        "收錄作品": "「生きていたいと流れ着いたこの街で」",
+        "發行日期": "2026/2",
+        "作曲": "遼",
+        "作詞": "遼",
+        "ytId": "p_Cd-LdHpDM",
+        "audio": "",
+        "介紹": "收錄於2026年作品《「生きていたいと流れ着いたこの街で」》的〈心音〉，以最原始的心跳聲作為主軸，唱出漂泊在陌生城市裡依然渴望活下去的微弱光芒。歌曲褪去了多餘的防備，在真摯而層層疊高的編曲中，把迷惘、孤單與對未來的最後一點執著全部傾訴而出。"
+      },
+      {
+        "曲名": "ALIVE",
+        "團": "Azavana",
+        "收錄作品": "ALIVE",
+        "發行日期": "2026/11",
+        "作曲": "遼",
+        "作詞": "遼",
+        "ytId": "4_LDAyciNVQ",
+        "audio": "",
+        "介紹": "〈ALIVE〉是一首直球宣告存在價值的能量之作，在瀕臨崩解的現實壓力下，以疾走感十足的節奏與充滿穿透力的歌聲喚醒沉睡的脈搏。它並不粉飾黑暗，而是選擇站在廢墟之中直面恐懼，用最炙熱的音牆將所有不甘與疼痛轉化為繼續向前的推進力。"
+      },
+      {
+        "曲名": "IVΛLΛ",
+        "團": "XANVALA",
+        "收錄作品": "CRITICAL",
+        "發行日期": "2026/11",
+        "作曲": "宗馬",
+        "作詞": "巽",
+        "ytId": "FGGl-5zIBPM",
+        "audio": "",
+        "介紹": "收錄於《CRITICAL》的〈IVΛLΛ〉由宗馬作曲、巽作詞，展現出XANVALA極具未來感與銳利度的重型編排。層層咬合的吉他 riffs 與冷冽精準的律動交織出一種臨界點即將引爆的緊繃氛圍，彷彿在高度秩序化的世界裡突然劃開一道裂縫，釋放出壓抑已久的原始衝動。"
+      },
+      {
+        "曲名": "災",
+        "團": "XANVALA",
+        "收錄作品": "災",
+        "發行日期": "2026/4",
+        "作曲": "Yuhma",
+        "作詞": "巽",
+        "ytId": "Lx7Jv9NCJE4",
+        "audio": "",
+        "介紹": "2026年發行的〈災〉由Yuhma作曲、巽作詞，如其標題所示般帶著無法抵擋的毀滅性氣場席捲而來。低沉而厚重的節奏骨架支撐著疾風驟雨般的推進感，將混亂、警訊與人類在災厄面前的脆弱與咆哮具象成極具衝擊力的現場型搖滾樂章。"
+      },
+      {
+        "曲名": "僕の神様",
+        "團": "XANVALA",
+        "收錄作品": "ANCHOR - EP",
+        "發行日期": "2025/4",
+        "作曲": "宗馬",
+        "作詞": "巽",
+        "ytId": "HqPuVVV5Gqc",
+        "audio": "",
+        "介紹": "收錄於2025年《ANCHOR - EP》的〈僕の神様〉，在重型音牆之中揉入了格外私密而脆弱的信仰渴望。巽以近乎祈禱又帶著質問的筆觸，描繪人在失去方向時試圖尋找精神錨點的掙扎，搭配宗馬充滿情緒轉折的旋律編排，在剛硬與柔情之間取得極佳的平衡。"
+      },
+      {
+        "曲名": "君のハーフツインを食べたい",
+        "團": "黒蜜",
+        "收錄作品": "純愛フルコース",
+        "發行日期": "2026/5",
+        "作曲": "乃亜",
+        "作詞": "乃亜",
+        "ytId": "gvTD7vjTifQ",
+        "audio": "",
+        "介紹": "收錄於2026年作品《純愛フルコース》的〈君のハーフツインを食べたい〉，以帶點獵奇與俏皮的歌名包裹著極度偏執的愛意。乃亜將戀愛中「想要把對方完全佔有」的衝動比喻為一場豪華的純愛套餐，在輕快跳躍的節奏與令人發笑卻又略感不安的詞句之間，刻劃出黒蜜獨一無二的暗黑甜美風格。"
+      }
+    ];
+
+    function escapeHTML(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function resolveAssetPath(raw) {
+      if (!raw) return "";
+      const cleaned = raw.trim();
+      if (/^https?:\/\//i.test(cleaned)) return cleaned;
+      try {
+        return encodeURI(decodeURIComponent(cleaned));
+      } catch (_) {
+        return encodeURI(cleaned);
+      }
+    }
+
+    function extractYouTubeId(raw) {
+      if (!raw) return "";
+      const s = raw.trim();
+      if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+      const match = s.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{6,})/);
+      return match ? match[1] : "";
+    }
+
+    // =========================================================
+    // CSV parser & same-directory loader (./bands.csv, ./songs.csv)
+    // =========================================================
+    function parseCSVWithHeaders(text) {
+      const rows = [];
+      let row = [];
+      let val = "";
+      let inQuotes = false;
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (inQuotes) {
+          if (ch === '"' && next === '"') {
+            val += '"';
+            i++;
+          } else if (ch === '"') {
+            inQuotes = false;
+          } else {
+            val += ch;
+          }
+        } else {
+          if (ch === '"') {
+            inQuotes = true;
+          } else if (ch === ",") {
+            row.push(val.trim());
+            val = "";
+          } else if (ch === "\n" || (ch === "\r" && next === "\n")) {
+            if (ch === "\r") i++;
+            row.push(val.trim());
+            if (row.some((cell) => cell !== "")) rows.push(row);
+            row = [];
+            val = "";
+          } else {
+            val += ch;
+          }
+        }
+      }
+      if (val !== "" || row.length > 0) {
+        row.push(val.trim());
+        if (row.some((cell) => cell !== "")) rows.push(row);
+      }
+      if (rows.length < 2) return { headers: [], rows: [] };
+      const headers = rows[0].map((h) => h.replace(/^\uFEFF/, "").trim());
+      const records = rows.slice(1).map((r) => {
+        const obj = {};
+        headers.forEach((h, idx) => {
+          obj[h] = (r[idx] || "").trim();
+        });
+        return obj;
+      });
+      return { headers, rows: records };
+    }
+
+    async function loadSameDirectoryCSV(path) {
+      try {
+        const res = await fetch(path, { cache: "no-store" });
+        if (!res.ok) return null;
+        const text = await res.text();
+        if (/^\s*<!doctype html/i.test(text) || /^\s*<html/i.test(text)) return null;
+        const parsed = parseCSVWithHeaders(text);
+        return parsed.rows.length > 0 ? parsed : null;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    async function loadAllData() {
+      const [bandRes, songRes] = await Promise.all([
+        loadSameDirectoryCSV("./bands.csv"),
+        loadSameDirectoryCSV("./songs.csv")
+      ]);
+
+      const bandNameKey = (bandRes && (bandRes.headers.find((h) => h.includes("樂團") || h.includes("バンド")) || bandRes.headers[0])) || "樂團";
+      const mergedBands = [...FALLBACK_BANDS];
+      if (bandRes && bandRes.rows.length > 0) {
+        for (const row of bandRes.rows) {
+          const name = (row[bandNameKey] || row["樂團"] || "").trim();
+          const idx = mergedBands.findIndex((b) => (b["樂團"] || "").trim() === name);
+          if (idx >= 0) {
+            mergedBands[idx] = { ...mergedBands[idx], ...row };
+          } else if (name) {
+            mergedBands.push(row);
+          }
+        }
+        bandsHeaders = Array.from(new Set([...Object.keys(FALLBACK_BANDS[0]), ...bandRes.headers]));
+      } else {
+        bandsHeaders = Object.keys(FALLBACK_BANDS[0]);
+      }
+      bandsData = mergedBands;
+
+      const songTitleKey = (songRes && (songRes.headers.find((h) => h.includes("曲名") || h.includes("歌名")) || songRes.headers[0])) || "曲名";
+      const mergedSongs = [...FALLBACK_SONGS];
+      if (songRes && songRes.rows.length > 0) {
+        for (const row of songRes.rows) {
+          const title = (row[songTitleKey] || row["曲名"] || "").trim();
+          const idx = mergedSongs.findIndex((s) => (s["曲名"] || "").trim() === title);
+          if (idx >= 0) {
+            mergedSongs[idx] = { ...mergedSongs[idx], ...row };
+          } else if (title) {
+            mergedSongs.push(row);
+          }
+        }
+        songsHeaders = Array.from(new Set([...Object.keys(FALLBACK_SONGS[0]), ...songRes.headers]));
+      } else {
+        songsHeaders = Object.keys(FALLBACK_SONGS[0]);
+      }
+      songsData = mergedSongs;
+
+      handleHashRoute(true);
+    }
+
+    const getBandNameHeader = () => bandsHeaders.find((h) => h.includes("樂團") || h.includes("バンド")) || "樂團";
+    const getBandPhotoHeader = () => bandsHeaders.find((h) => h.includes("排版圖片") || h.includes("團照")) || "排版圖片";
+    const getBandIntroHeader = () => bandsHeaders.find((h) => h.includes("介紹")) || "介紹";
+
+    const getSongTitleHeader = () => songsHeaders.find((h) => h.includes("曲名") || h.includes("歌名")) || "曲名";
+    const getSongBandHeader = () => songsHeaders.find((h) => h.includes("團") || h.includes("樂團")) || "團";
+    const getSongMvHeader = () => songsHeaders.find((h) => h.toLowerCase().includes("ytid") || h.toLowerCase().includes("mv") || h.includes("連結")) || "ytId";
+    const getSongIntroHeader = () => songsHeaders.find((h) => h.includes("介紹")) || "介紹";
+    const getSongAudioHeader = () => songsHeaders.find((h) => h.toLowerCase().includes("audio") || h.includes("音檔") || h.includes("聽")) || "audio";
+
+    // =========================================================
+    // .m4a background audio & YouTube MV auto-pause bridge
+    // =========================================================
+    function getCurrentSong() {
+      return songsData[currentTrackIdx] || FALLBACK_SONGS[0];
+    }
+
+    function getActiveAudioSource() {
+      if (BG_AUDIO_SRC && BG_AUDIO_SRC.trim() !== "") {
+        return resolveAssetPath(BG_AUDIO_SRC.trim());
+      }
+      const song = getCurrentSong();
+      const raw = song ? (song[getSongAudioHeader()] || "").trim() : "";
+      if (raw && !extractYouTubeId(raw)) {
+        return resolveAssetPath(raw);
+      }
+      return "";
+    }
+
+    function stopBackgroundMusic() {
+      isPlaying = false;
+      targetArmAngle = 0;
+      targetArmLiftY = 0;
+      try {
+        bgAudio.pause();
+      } catch (_) {}
+    }
+
+    function startBackgroundMusic() {
+      if (isSongVideoPlaying) return;
+      isPlaying = true;
+      targetArmAngle = -0.42;
+      targetArmLiftY = -0.025;
+
+      const src = getActiveAudioSource();
+      if (!src) return;
+
+      try {
+        const resolvedUrl = new URL(src, window.location.href).href;
+        if (bgAudio.src !== resolvedUrl) {
+          bgAudio.src = src;
+          bgAudio.load();
+        }
+        const playPromise = bgAudio.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {});
+        }
+      } catch (_) {}
+    }
+
+    window.addEventListener("message", (event) => {
+      if (!event.data || typeof event.data !== "string") return;
+      try {
+        const data = JSON.parse(event.data);
+        if (data.event === "infoDelivery" && data.info && typeof data.info.playerState === "number") {
+          if (data.info.playerState === 1) {
+            isSongVideoPlaying = true;
+            if (isPlaying) {
+              stopBackgroundMusic();
+            }
+          } else if (data.info.playerState === 2 || data.info.playerState === 0) {
+            isSongVideoPlaying = false;
+          }
+        }
+      } catch (_) {}
+    });
+
+    // =========================================================
+    // Curated views: BANDs / Band Detail / SONGs / Song Detail
+    // =========================================================
+    function renderBandsListView() {
+      const nameCol = getBandNameHeader();
+      const photoCol = getBandPhotoHeader();
+      const introCol = getBandIntroHeader();
+
+      const cards = bandsData.map((b, idx) => {
+        const name = b[nameCol] || "";
+        const photoUrl = resolveAssetPath(b[photoCol] || "");
+        const excerpt = (b[introCol] || "").slice(0, 62);
+        return `
+          <button type="button" data-open-band="${idx}" class="editorial-band-card w-full text-left border border-neutral-900/20 bg-white/80 rounded-2xl p-6 md:p-8 flex flex-col justify-between gap-4 cursor-pointer">
+            <span class="card-bg" style="${photoUrl ? `background-image:url('${photoUrl}')` : ""}"></span>
+            <div class="relative z-10 flex items-baseline justify-between gap-4">
+              <span class="font-serif-editorial text-2xl md:text-3xl font-bold tracking-wide text-neutral-900">${escapeHTML(name)}</span>
+              <span class="text-xs tracking-widest text-neutral-500 uppercase">0${idx + 1}</span>
+            </div>
+            <p class="relative z-10 text-sm text-neutral-600 leading-relaxed">${escapeHTML(excerpt)}${excerpt.length >= 62 ? "…" : ""}</p>
+          </button>
+        `;
+      }).join("");
+
+      contentInner.innerHTML = `
+        <header class="mb-10 border-b border-neutral-900/15 pb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <h1 class="font-serif-editorial text-5xl md:text-6xl font-black tracking-tight text-neutral-900">BANDs</h1>
+          <p class="text-sm text-neutral-600">${bandsData.length}</p>
+        </header>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">${cards}</div>
+      `;
+    }
+
+    function renderSingleBandView(index) {
+      const band = bandsData[index] || bandsData[0];
+      if (!band) return renderBandsListView();
+
+      const nameCol = getBandNameHeader();
+      const photoCol = getBandPhotoHeader();
+      const introCol = getBandIntroHeader();
+
+      const name = band[nameCol] || "";
+      const photoUrl = resolveAssetPath(band[photoCol] || "") || `https://placehold.co/960x600/202124/f4f3ef?text=${encodeURIComponent(name)}`;
+      const intro = band[introCol] || "";
+
+      const extraFields = bandsHeaders
+        .filter((h) => ![nameCol, photoCol, introCol, "排版圖片"].includes(h) && band[h])
+        .map((h) => `
+          <div class="border-t border-neutral-900/15 pt-3">
+            <div class="text-[11px] tracking-[0.18em] uppercase text-neutral-500 mb-1">${escapeHTML(h)}</div>
+            <div class="text-sm text-neutral-800 break-all">${/^https?:\/\//i.test(band[h]) ? `<a href="${escapeHTML(band[h])}" target="_blank" rel="noopener noreferrer" class="underline underline-offset-4 hover:text-neutral-500">${escapeHTML(band[h])}</a>` : escapeHTML(band[h])}</div>
+          </div>
+        `).join("");
+
+      contentInner.innerHTML = `
+        <div class="mb-8">
+          <button type="button" data-nav-back="#/bands" class="text-xs tracking-[0.18em] uppercase text-neutral-600 hover:text-neutral-900 flex items-center gap-2 cursor-pointer">
+            ← BANDs
+          </button>
+        </div>
+
+        <article class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div class="lg:col-span-6 space-y-6">
+            <h1 class="font-serif-editorial text-4xl md:text-6xl font-black tracking-tight text-neutral-900 leading-tight">${escapeHTML(name)}</h1>
+            <div class="prose-box">${escapeHTML(intro)}</div>
+            ${extraFields ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">${extraFields}</div>` : ""}
+          </div>
+
+          <div class="lg:col-span-6">
+            <div class="editorial-photo-fade rounded-2xl border border-neutral-900/15 bg-white">
+              <img src="${photoUrl}" alt="${escapeHTML(name)}" onerror="this.src='https://placehold.co/960x600/202124/f4f3ef?text=${encodeURIComponent(name)}'" />
+            </div>
+          </div>
+        </article>
+      `;
+    }
+
+    function renderSongsListView() {
+      const titleCol = getSongTitleHeader();
+      const bandCol = getSongBandHeader();
+      const mvCol = getSongMvHeader();
+
+      const cards = songsData.map((s, idx) => {
+        const title = s[titleCol] || "";
+        const band = s[bandCol] || "";
+        const ytId = extractYouTubeId(s[mvCol] || s["ytId"] || "");
+        const thumbUrl = ytId
+          ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`
+          : `https://placehold.co/640x360/1f1f1f/f4f3ef?text=${encodeURIComponent(title)}`;
+
+        return `
+          <article data-open-song="${idx}" class="group border border-neutral-900/15 bg-white/85 rounded-2xl overflow-hidden cursor-pointer hover:border-neutral-900 transition-all hover:-translate-y-1 flex flex-col">
+            <div class="aspect-video w-full bg-neutral-200 overflow-hidden">
+              <img src="${thumbUrl}" alt="${escapeHTML(title)}" loading="lazy" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.src='https://placehold.co/640x360/1f1f1f/f4f3ef?text=${encodeURIComponent(title)}'" />
+            </div>
+            <div class="p-5 flex-1 flex flex-col justify-between gap-2">
+              <h2 class="font-serif-editorial text-lg font-bold text-neutral-900 leading-snug">${escapeHTML(title)}</h2>
+              <p class="text-xs tracking-[0.12em] text-neutral-500">${escapeHTML(band)}</p>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      contentInner.innerHTML = `
+        <header class="mb-10 border-b border-neutral-900/15 pb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <h1 class="font-serif-editorial text-5xl md:text-6xl font-black tracking-tight text-neutral-900">SONGs</h1>
+          <p class="text-sm text-neutral-600">${songsData.length}</p>
+        </header>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">${cards}</div>
+      `;
+    }
+
+    function renderSongDetailView(index) {
+      const song = songsData[index] || songsData[0];
+      if (!song) return renderSongsListView();
+
+      currentTrackIdx = index;
+
+      const titleCol = getSongTitleHeader();
+      const bandCol = getSongBandHeader();
+      const mvCol = getSongMvHeader();
+      const introCol = getSongIntroHeader();
+
+      const title = song[titleCol] || "";
+      const band = song[bandCol] || "";
+      const intro = song[introCol] || "";
+      const ytId = extractYouTubeId(song[mvCol] || song["ytId"] || "");
+
+      const metaParts = [
+        song["收錄作品"] || "",
+        song["發行日期"] || "",
+        song["作曲"] || "",
+        song["作詞"] || ""
+      ].filter(Boolean);
+
+      const mvBlock = ytId
+        ? `
+          <div class="w-full aspect-video rounded-2xl overflow-hidden bg-neutral-900 border border-neutral-900/15 shadow-sm">
+            <iframe
+              id="detail-yt-player"
+              class="w-full h-full border-0"
+              src="https://www.youtube-nocookie.com/embed/${ytId}?enablejsapi=1&rel=0&playsinline=1"
+              title="${escapeHTML(title)}"
+              referrerpolicy="strict-origin-when-cross-origin"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowfullscreen
+            ></iframe>
+          </div>
+        `
+        : "";
+
+      contentInner.innerHTML = `
+        <div class="mb-6">
+          <button type="button" data-nav-back="#/songs" class="text-xs tracking-[0.18em] uppercase text-neutral-600 hover:text-neutral-900 flex items-center gap-2 cursor-pointer">
+            ← SONGs
+          </button>
+        </div>
+
+        <article class="space-y-8 max-w-4xl mx-auto">
+          <header class="border-b border-neutral-900/20 pb-6">
+            <p class="text-xs tracking-[0.2em] uppercase text-neutral-500 mb-2">${escapeHTML(band)}</p>
+            <h1 class="font-serif-editorial text-3xl md:text-5xl font-black tracking-tight text-neutral-900 mb-3">${escapeHTML(title)}</h1>
+            ${metaParts.length ? `<p class="text-sm text-neutral-600">${escapeHTML(metaParts.join(" · "))}</p>` : ""}
+          </header>
+
+          ${mvBlock}
+
+          <section class="prose-box">${escapeHTML(intro)}</section>
+        </article>
+      `;
+
+      const ytIframe = document.getElementById("detail-yt-player");
+      if (ytIframe) {
+        ytIframe.addEventListener("load", () => {
+          ytIframe.contentWindow?.postMessage(JSON.stringify({ event: "listening" }), "*");
+        });
+      }
+    }
+
+    function openContentLayer() {
+      contentLayer.classList.add("is-open");
+      document.body.classList.add("panel-open");
+    }
+
+    function closeContentLayer() {
+      contentLayer.classList.remove("is-open");
+      document.body.classList.remove("panel-open");
+      if (window.location.hash && window.location.hash !== "#/") {
+        history.replaceState(null, "", "#/");
+      }
+    }
+
+    contentInner.addEventListener("click", (e) => {
+      const backBtn = e.target.closest("[data-nav-back]");
+      if (backBtn) {
+        window.location.hash = backBtn.dataset.navBack;
+        return;
+      }
+      const bandBtn = e.target.closest("[data-open-band]");
+      if (bandBtn) {
+        window.location.hash = `#/band/${bandBtn.dataset.openBand}`;
+        return;
+      }
+      const songCard = e.target.closest("[data-open-song]");
+      if (songCard) {
+        window.location.hash = `#/song/${songCard.dataset.openSong}`;
+      }
+    });
+
+    function handleHashRoute(initial = false) {
+      const hash = window.location.hash || "#/";
+      if (hash === "#/bands") {
+        renderBandsListView();
+        openContentLayer();
+      } else if (hash.startsWith("#/band/")) {
+        const idx = Number(hash.replace("#/band/", "")) || 0;
+        renderSingleBandView(idx);
+        openContentLayer();
+      } else if (hash === "#/songs") {
+        renderSongsListView();
+        openContentLayer();
+      } else if (hash.startsWith("#/song/")) {
+        const idx = Number(hash.replace("#/song/", "")) || 0;
+        renderSongDetailView(idx);
+        openContentLayer();
+      } else if (!initial) {
+        closeContentLayer();
+      }
+    }
+
+    window.addEventListener("hashchange", () => handleHashRoute(false));
+    brandEl.addEventListener("click", () => closeContentLayer());
+
+    // =========================================================
+    // Directional bounce physics for BANDs / SONGs
+    // =========================================================
+    class DirectionalPopButton {
+      constructor(el, viewName) {
+        this.el = el;
+        this.viewName = viewName;
+        this.x = 0; this.y = 0; this.rot = 0;
+        this.popX = 0; this.popY = 0; this.popRot = 0;
+        this.holdTimer = 0;
+
+        this.el.addEventListener("pointerdown", (e) => {
+          const rect = this.el.getBoundingClientRect();
+          const cx = rect.left + rect.width * 0.5;
+          const cy = rect.top + rect.height * 0.5;
+          const ratioX = THREE.MathUtils.clamp((e.clientX - cx) / Math.max(rect.width * 0.5, 1), -1, 1);
+          const ratioY = THREE.MathUtils.clamp((e.clientY - cy) / Math.max(rect.height * 0.5, 1), -1, 1);
+
+          this.popX = -ratioX * 36;
+          this.popY = -ratioY * 34;
+          this.popRot = -ratioX * ratioY * 6;
+          this.x = this.popX; this.y = this.popY; this.rot = this.popRot;
+          this.holdTimer = 0.09;
+        });
+
+        this.el.addEventListener("click", () => {
+          const target = this.viewName === "bands" ? "#/bands" : "#/songs";
+          setTimeout(() => { window.location.hash = target; }, 100);
+        });
+      }
+
+      update(dt) {
+        if (this.holdTimer > 0) {
+          this.holdTimer -= dt;
+        } else {
+          this.x = THREE.MathUtils.lerp(this.x, 0, Math.min(1, dt * 11));
+          this.y = THREE.MathUtils.lerp(this.y, 0, Math.min(1, dt * 11));
+          this.rot = THREE.MathUtils.lerp(this.rot, 0, Math.min(1, dt * 11));
+        }
+        this.el.style.transform = `translate3d(${this.x.toFixed(2)}px, ${this.y.toFixed(2)}px, 0) rotate(${this.rot.toFixed(2)}deg)`;
+      }
+    }
+
+    const popButtons = [
+      new DirectionalPopButton(navBandEl, "bands"),
+      new DirectionalPopButton(navSongEl, "songs")
+    ];
+
+    // =========================================================
+    // Three.js 3D suitcase turntable scene
+    // =========================================================
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xf4f3ef);
+
+    const camera = new THREE.PerspectiveCamera(34, window.innerWidth / window.innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
+    container.appendChild(renderer.domElement);
+
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0xf7f6f2);
+    const panel1 = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide }));
+    panel1.position.set(6, 8, 6); panel1.lookAt(0, 0, 0); envScene.add(panel1);
+    const panel2 = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial({ color: 0xe3f2f7, side: THREE.DoubleSide }));
+    panel2.position.set(-7, 5, -5); panel2.lookAt(0, 0, 0); envScene.add(panel2);
+    scene.environment = pmremGenerator.fromScene(envScene).texture;
+    scene.environmentIntensity = 0.45;
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xd9d6ce, 1.15));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.65);
+    keyLight.position.set(4.5, 9.0, 7.0);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.left = -4.8; keyLight.shadow.camera.right = 4.8;
+    keyLight.shadow.camera.top = 4.8; keyLight.shadow.camera.bottom = -4.8;
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight(0xd9eff6, 0.5);
+    rimLight.position.set(-5, 3.5, -4);
+    scene.add(rimLight);
+
+    const pastelBlueMat = new THREE.MeshStandardMaterial({ color: 0x97cddb, roughness: 0.7, metalness: 0.04 });
+    const trimBlueMat = new THREE.MeshStandardMaterial({ color: 0x86becd, roughness: 0.65, metalness: 0.05 });
+    const matteBlackMat = new THREE.MeshStandardMaterial({ color: 0x202124, roughness: 0.58, metalness: 0.14 });
+    const darkRubberMat = new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.84, metalness: 0.06 });
+    const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc8cfd4, roughness: 0.24, metalness: 0.88 });
+    const redCartridgeMat = new THREE.MeshStandardMaterial({ color: 0xd93829, roughness: 0.34, metalness: 0.16 });
+
+    function createYutoLogoTexture() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024; canvas.height = 512;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#d8dadb"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#202124";
+      ctx.font = "italic 600 108px 'Brush Script MT', 'Segoe Script', Georgia, serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("Yuto", canvas.width / 2, canvas.height / 2 + 8);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createPlatterTexture() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1024; canvas.height = 1024;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#17181a"; ctx.fillRect(0, 0, 1024, 1024);
+      for (let r = 80; r < 490; r += 5) {
+        ctx.beginPath(); ctx.arc(512, 512, r, 0, Math.PI * 2);
+        ctx.strokeStyle = r % 10 === 0 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.35)";
+        ctx.lineWidth = 1.6; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(512, 512, 145, 0, Math.PI * 2);
+      ctx.fillStyle = "#97cddb"; ctx.fill();
+      ctx.beginPath(); ctx.arc(512, 512, 130, 0, Math.PI * 2);
+      ctx.strokeStyle = "#17181a"; ctx.lineWidth = 3; ctx.stroke();
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    const pivotGroup = new THREE.Group();
+    scene.add(pivotGroup);
+    const turntableGroup = new THREE.Group();
+    pivotGroup.add(turntableGroup);
+
+    const boxW = 3.45, boxH = 0.92, boxD = 2.85;
+    const baseBox = new THREE.Mesh(new THREE.BoxGeometry(boxW, boxH, boxD), pastelBlueMat);
+    baseBox.position.set(0, boxH / 2, 0);
+    baseBox.castShadow = true; baseBox.receiveShadow = true;
+    turntableGroup.add(baseBox);
+
+    const topRim = new THREE.Mesh(new THREE.BoxGeometry(boxW + 0.02, 0.04, boxD + 0.02), trimBlueMat);
+    topRim.position.set(0, boxH - 0.01, 0);
+    turntableGroup.add(topRim);
+
+    const deckPanel = new THREE.Mesh(new THREE.BoxGeometry(boxW - 0.22, 0.06, boxD - 0.22), matteBlackMat);
+    deckPanel.position.set(0, boxH + 0.01, 0);
+    deckPanel.receiveShadow = true;
+    turntableGroup.add(deckPanel);
+    const deckTopY = boxH + 0.04;
+
+    const cornerGeo = new THREE.BoxGeometry(0.25, boxH + 0.03, 0.25);
+    [[-boxW / 2 + 0.08, boxD / 2 - 0.08], [boxW / 2 - 0.08, boxD / 2 - 0.08], [-boxW / 2 + 0.08, -boxD / 2 + 0.08], [boxW / 2 - 0.08, -boxD / 2 + 0.08]].forEach(([x, z]) => {
+      const c = new THREE.Mesh(cornerGeo, chromeMat);
+      c.position.set(x, boxH / 2, z);
+      turntableGroup.add(c);
+    });
+
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.22, 0.13), pastelBlueMat);
+    strap.position.set(0, boxH * 0.39, boxD / 2 + 0.12);
+    turntableGroup.add(strap);
+
+    const speakerGroup = new THREE.Group();
+    speakerGroup.position.set(boxW / 2 + 0.01, boxH * 0.48, 0.45);
+    turntableGroup.add(speakerGroup);
+    speakerGroup.add(new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.46, 0.74), new THREE.MeshStandardMaterial({ color: 0x3f4347 })));
+    for (let i = -3; i <= 3; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.024, 0.68), chromeMat);
+      slat.position.set(0.012, i * 0.055, 0);
+      speakerGroup.add(slat);
+    }
+
+    const platterGroup = new THREE.Group();
+    platterGroup.position.set(-0.54, deckTopY, 0.04);
+    turntableGroup.add(platterGroup);
+    const platterDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.96, 1.0, 0.09, 64), darkRubberMat);
+    platterDisc.position.y = 0.045; platterDisc.castShadow = true; platterDisc.receiveShadow = true;
+    platterGroup.add(platterDisc);
+
+    const platterTop = new THREE.Mesh(new THREE.CircleGeometry(0.92, 64), new THREE.MeshStandardMaterial({ map: createPlatterTexture(), roughness: 0.52 }));
+    platterTop.rotation.x = -Math.PI / 2; platterTop.position.y = 0.092;
+    platterGroup.add(platterTop);
+
+    const spindle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.25, 24), chromeMat);
+    spindle.position.y = 0.145;
+    platterGroup.add(spindle);
+
+    const armPivot = new THREE.Group();
+    const armBaseY = deckTopY + 0.12;
+    armPivot.position.set(0.88, armBaseY, -0.26);
+    turntableGroup.add(armPivot);
+    armPivot.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 0.14, 32), matteBlackMat));
+    const armTube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 1.18, 20), chromeMat);
+    armTube.rotation.x = Math.PI / 2; armTube.position.set(-0.04, 0.07, 0.56);
+    armPivot.add(armTube);
+    const headshell = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.075, 0.24), matteBlackMat);
+    headshell.position.set(-0.04, 0.06, 1.18); headshell.rotation.y = 0.22;
+    armPivot.add(headshell);
+    const redStylus = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.055, 0.11), redCartridgeMat);
+    redStylus.position.set(-0.02, 0.02, 1.24); redStylus.rotation.y = 0.22;
+    armPivot.add(redStylus);
+
+    [[0.68, 0.8], [1.08, 0.66]].forEach(([x, z]) => {
+      const k = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.14, 28), matteBlackMat);
+      k.position.set(x, deckTopY + 0.07, z);
+      turntableGroup.add(k);
+    });
+
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, boxH, -boxD / 2 + 0.14);
+    lidPivot.rotation.x = -0.2;
+    turntableGroup.add(lidPivot);
+    const lidOuter = new THREE.Mesh(new THREE.BoxGeometry(boxW, 2.48, 0.28), pastelBlueMat);
+    lidOuter.position.set(0, 1.24, 0); lidOuter.castShadow = true;
+    lidPivot.add(lidOuter);
+    const lidInner = new THREE.Mesh(new THREE.PlaneGeometry(boxW - 0.28, 2.2), new THREE.MeshStandardMaterial({ map: createYutoLogoTexture(), roughness: 0.86 }));
+    lidInner.rotation.y = Math.PI; lidInner.position.set(0, 1.24, -0.142);
+    lidPivot.add(lidInner);
+
+    turntableGroup.updateMatrixWorld(true);
+    const fullBox = new THREE.Box3().setFromObject(turntableGroup);
+    const modelCenter = new THREE.Vector3();
+    fullBox.getCenter(modelCenter);
+    turntableGroup.position.sub(modelCenter);
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), new THREE.ShadowMaterial({ opacity: 0.14 }));
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = fullBox.min.y - modelCenter.y - 0.01;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    let pointerSideRatio = 0, pointerUpRatio = 0, pointerDownRatio = 0;
+    let isDragging = false, dragMoved = false, downX = 0, downY = 0, prevX = 0, prevY = 0;
+    let dragRotY = 0, dragRotX = 0, zoomDist = 8.9;
+    const camDir = new THREE.Vector3(0, 0.36, 0.933).normalize();
+
+    container.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      isDragging = true; dragMoved = false;
+      downX = prevX = e.clientX; downY = prevY = e.clientY;
+    });
+
+    window.addEventListener("pointerup", (e) => {
+      if (e.button !== 0) return;
+      const wasDragging = isDragging; isDragging = false;
+      if (wasDragging && !dragMoved && Math.hypot(e.clientX - downX, e.clientY - downY) < 5 && !contentLayer.classList.contains("is-open")) {
+        if (isPlaying) stopBackgroundMusic();
+        else startBackgroundMusic();
+      }
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      const halfW = window.innerWidth * 0.5, halfH = window.innerHeight * 0.5;
+      pointerSideRatio = THREE.MathUtils.clamp((e.clientX - halfW) / (halfW * 0.76), -1, 1);
+      pointerUpRatio = e.clientY <= halfH ? THREE.MathUtils.clamp((halfH - e.clientY) / halfH, 0, 1) : 0;
+      pointerDownRatio = e.clientY > halfH ? THREE.MathUtils.clamp((e.clientY - halfH) / halfH, 0, 1) : 0;
+
+      if (!isDragging) return;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) dragMoved = true;
+      dragRotY += (e.clientX - prevX) * 0.008;
+      dragRotX = THREE.MathUtils.clamp(dragRotX + (e.clientY - prevY) * 0.006, -0.55, 0.75);
+      prevX = e.clientX; prevY = e.clientY;
+    });
+
+    window.addEventListener("wheel", (e) => {
+      if (contentLayer.classList.contains("is-open")) return;
+      zoomDist = THREE.MathUtils.clamp(zoomDist + e.deltaY * 0.004, 4.8, 14.5);
+    }, { passive: true });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      for (const btn of popButtons) btn.update(dt);
+
+      if (isPlaying) platterGroup.rotation.y -= dt * 2.2;
+      armPivot.rotation.y = THREE.MathUtils.lerp(armPivot.rotation.y, targetArmAngle, dt * 5);
+      armPivot.position.y = THREE.MathUtils.lerp(armPivot.position.y, armBaseY + targetArmLiftY, dt * 5);
+
+      pivotGroup.rotation.y = THREE.MathUtils.lerp(pivotGroup.rotation.y, dragRotY + pointerSideRatio * 1.15, dt * 7);
+      pivotGroup.rotation.x = THREE.MathUtils.lerp(pivotGroup.rotation.x, dragRotX + pointerUpRatio * 0.45 - pointerDownRatio * 0.28, dt * 7);
+
+      const desiredCamPos = camDir.clone().multiplyScalar(Math.max(4.5, zoomDist - pointerUpRatio * 1.0));
+      desiredCamPos.y -= pointerUpRatio * 0.35;
+      camera.position.lerp(desiredCamPos, dt * 8);
+      camera.lookAt(0, -pointerUpRatio * 0.35, 0);
+      renderer.render(scene, camera);
+    }
+
+    window.onload = () => {
+      loadAllData();
+      animate();
+    };
+  </script>
+</body>
+</html>
